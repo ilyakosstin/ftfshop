@@ -1,0 +1,5 @@
+database.db
+user_files/*
+ssl/*
+ftfshop/migrations/**
+migrations/**

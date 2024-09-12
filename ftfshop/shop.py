@@ -1,0 +1,715 @@
+from ftfshop import db, bcrypt, app, login_manager, json_response
+from flask import request, abort
+import datetime
+from flask_login import login_user, UserMixin, current_user, login_required, logout_user, AnonymousUserMixin
+from ftfshop.fs import save_file
+from sqlalchemy.orm import backref
+from ftfshop.auth import is_admin, json_login_required, admins_only
+from ftfshop.utils import format_datetime_locale, build_multiline, n_items_label, pad_every_line, now_utc
+from ftfshop.email import send_email
+
+order_item_order = db.Table('order_item_order',
+    db.Column('order_item_id', db.Integer(), db.ForeignKey('order_item.id')),
+    db.Column('order_id', db.Integer(), db.ForeignKey('order.id'))                           
+)
+
+ftf_combo_ftf_combo_item = db.Table('ftf_combo_ftf_combo_item',
+    db.Column('ftf_combo_id', db.Integer(), db.ForeignKey('ftf_combo.id')),
+    db.Column('ftf_combo_item_id', db.Integer(), db.ForeignKey('ftf_combo_item.id'))
+)
+
+
+class ftfUnit(db.Model):
+    id = db.Column(db.Integer(), primary_key=True)
+    name = db.Column(db.String(50))
+    theme = db.Column(db.String(30))
+    rarity = db.Column(db.String(30))
+    type = db.Column(db.String(20))
+    price = db.Column(db.Float(2))
+    amount_stored = db.Column(db.Integer(), default=0)
+    icon_file_id = db.Column(db.Integer(), db.ForeignKey('file.id'))
+    icon_file = db.relationship('File')
+
+    def num_available(self):
+        return self.amount_stored - get_num_ordered(self)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'shop_type': 'FTF_UNIT',
+            'type': self.type,
+            'name': self.name,
+            'theme': self.theme,
+            'rarity': self.rarity,
+            'price': self.price,
+            'icon_file': self.icon_file.to_dict(),
+            'num_available': self.num_available(),
+            'amount_stored': self.amount_stored
+        }
+    
+    def get_price(self):
+        return self.price
+    
+    def get_ftf_set(self):
+        return self.ftf_set_1 or self.ftf_set_2
+
+    def __str__(self):
+        return f'{self.name} ({self.price} руб.)'
+
+    def __repr__(self):
+        return f'FTF_UNIT{self.id}'
+
+    def delete(self):
+        self.icon_file.delete()
+        db.session.delete(self)
+        db.session.commit()
+
+
+class ftfSet(db.Model):
+    id = db.Column(db.Integer(), primary_key=True)
+    name = db.Column(db.String(50))
+    theme = db.Column(db.String(30))
+    rarity = db.Column(db.String(30))
+    amount_stored = db.Column(db.Integer(), default=0)
+    hammer_unit_id = db.Column(db.Integer(), db.ForeignKey('ftf_unit.id'), nullable=False)
+    gem_unit_id = db.Column(db.Integer(), db.ForeignKey('ftf_unit.id'), nullable=False)
+
+    hammer_unit = db.relationship('ftfUnit', 
+                                  backref=backref('ftf_set_1', uselist=False), 
+                                  foreign_keys=[hammer_unit_id])
+    
+    gem_unit = db.relationship('ftfUnit', 
+                               backref=backref('ftf_set_2', uselist=False),
+                               foreign_keys=[gem_unit_id])
+
+    def num_available(self):
+        return self.amount_stored - get_num_ordered(self)
+
+    def get_price(self):
+        return self.hammer_unit.price + self.gem_unit.price
+    
+    def contains_ftf_unit(self, ftf_unit):
+        return self.hammer_unit == ftf_unit or self.gem_unit == ftf_unit
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'shop_type': 'FTF_SET',
+            'name': self.name,
+            'theme': self.theme,
+            'rarity': self.rarity,
+            'price': self.get_price(),
+            'hammer_unit': self.hammer_unit.to_dict(),
+            'gem_unit': self.gem_unit.to_dict(),
+            'num_available': self.num_available(),
+            'amount_stored': self.amount_stored
+        }
+    
+    def __str__(self):
+        return build_multiline([
+            f'{self.name} ({self.get_price()} руб.)',
+            pad_every_line(str(self.hammer_unit), '  '),
+            pad_every_line(str(self.gem_unit), '  ')
+        ])
+
+    def __repr__(self):
+        return f'FTF_SET{self.id}'
+
+
+class ftfComboItem(db.Model):
+    id = db.Column(db.Integer(), primary_key=True)
+    count = db.Column(db.Integer())
+    ftf_combo_id = db.Column(db.Integer(), db.ForeignKey('ftf_combo.id'))
+
+    ftf_set_id = db.Column(db.Integer(), db.ForeignKey('ftf_set.id'))
+    ftf_unit_id = db.Column(db.Integer(), db.ForeignKey('ftf_unit.id'))
+
+    ftf_set = db.relationship('ftfSet', backref=backref('comboitem1', cascade="all, delete"))
+    ftf_unit = db.relationship('ftfUnit', backref=backref('comboitem1', cascade="all, delete"))
+
+    def get_item(self):
+        return self.ftf_unit or self.ftf_set
+
+    def to_dict(self):
+        return {
+            'count': self.count,
+            'item': self.get_item().to_dict()
+        }
+
+    def __str__(self):
+        return str(self.get_item())
+
+
+class ftfCombo(db.Model):
+    id = db.Column(db.Integer(), primary_key=True)
+    name = db.Column(db.String(50))
+    price = db.Column(db.Float(2))
+    items = db.relationship('ftfComboItem', secondary=ftf_combo_ftf_combo_item, cascade="all, delete")
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'shop_type': 'FTF_COMBO',
+            'name': self.name,
+            'price': self.price,
+            'items': [
+                item_wrapper.to_dict() for item_wrapper in self.items
+            ],
+            'num_available': self.num_available()
+        }
+
+    def contains_theme(self, theme):
+        return any([item_wrapper.get_item().theme == theme for item_wrapper in self.items])
+
+    def contains_rarity(self, rarity):
+        return any([item_wrapper.get_item().rarity == rarity for item_wrapper in self.items])
+
+    def add_item(self, item, count=1, commit=True):
+        ftf_set = item if type(item) == ftfSet else None
+        ftf_unit = item if type(item) == ftfUnit else None
+        item_wrapper = ftfComboItem(ftf_set=ftf_set, ftf_unit=ftf_unit, count=count)
+        self.items.append(item_wrapper)
+
+        if commit:
+            db.session.commit()
+
+    def add_form_items(self, form_items):
+        for item_w in form_items:
+            item = ftfSet.query.get(item_w['id']) if item_w['type'] == 'FTF_SET' else ftfUnit.query.get(item_w['id'])
+            self.add_item(item, item_w['count'], commit=False)
+
+        db.session.commit()
+
+    def get_price(self):
+        return self.price
+    
+    def count_item(self, item):
+        count = 0
+        for item_wrapper in self.items:
+            if item_wrapper.get_item() == item:
+                count += item_wrapper.count
+        return count
+
+    def num_available(self, reserved_table=None):
+        v = None
+        reserved_table = reserved_table or {}
+        
+        for item_wrapper in self.items:
+            item = item_wrapper.get_item()
+            num_available = item.num_available() - reserved_table.get(repr(item), 0)
+            repeats = num_available // item_wrapper.count
+            if v is None or repeats < v:
+                v = repeats
+        
+        return v
+
+    def get_total_number_of_items(self):
+        return sum([item.count for item in self.items])
+
+    def __repr__(self):
+        return f'FTF_COMBO{self.id}'
+
+    def __str__(self):
+        return build_multiline([
+            f'{self.name} ({self.price} руб, {n_items_label(self.get_total_number_of_items(), "предмет", "предмета", "предметов")})',
+            *[pad_every_line(str(item), '  ') for item in self.items]
+        ])
+
+
+class OrderItem(db.Model):
+    id = db.Column(db.Integer(), primary_key=True)
+    count = db.Column(db.Integer(), default=1)
+
+    ftf_unit_id = db.Column(db.Integer(), db.ForeignKey('ftf_unit.id'))
+    ftf_unit = db.relationship('ftfUnit')
+
+    ftf_set_id = db.Column(db.Integer(), db.ForeignKey('ftf_set.id'))
+    ftf_set = db.relationship('ftfSet')
+
+    ftf_combo_id = db.Column(db.Integer(), db.ForeignKey('ftf_combo.id'))
+    ftf_combo = db.relationship('ftfCombo')
+        
+    def get_item(self):
+        return self.ftf_unit or self.ftf_set or self.ftf_combo
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'count': self.count,
+            'item': self.get_item().to_dict(),
+            'price': self.get_price()
+        }
+
+    def get_price(self):
+        return self.get_item().get_price() * self.count
+
+    def __str__(self):
+        return str(self.get_item())
+
+
+class Order(db.Model):
+    id = db.Column(db.Integer(), primary_key=True)
+    made_at = db.Column(db.DateTime(), default=lambda: datetime.datetime.now(datetime.timezone.utc))
+    book_days = db.Column(db.Integer(), default=0)
+    made_by_id = db.Column(db.Integer(), db.ForeignKey('user.id'), nullable=False)
+    status = db.Column(db.String(50)) # BOOKED, PAID, SHIPPED, EXPIRED
+    made_by = db.relationship('User', backref='orders')
+    items = db.relationship('OrderItem', secondary=order_item_order, backref='orders')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'made_at': self.made_at,
+            'made_by': self.made_by.to_dict(),
+            'status': self.status,
+            'sum': sum([i.get_price() for i in self.items]),
+            'items': [
+                i.to_dict() for i in self.items
+            ],
+            'price': self.get_price(),
+            'latest_pay_datetime': self.get_latest_pay_datetime()
+        }
+
+    def add_item(self, commit=True, count=1, **kwargs):
+        order = OrderItem(count=count, **kwargs)
+        db.session.add(order)
+        self.items.append(order)
+        
+        if commit:
+            db.session.commit()
+
+    def get_price(self):
+        price = 0
+        for item in self.items:
+            price += item.count * item.get_item().get_price()
+        return price
+    
+    def get_latest_pay_datetime(self):
+        if self.book_days == 0:
+            return None
+        return self.made_at + datetime.timedelta(days=self.book_days)
+
+    def __str__(self):
+        return build_multiline([
+            f'Заказ #{str(self.id).zfill(4)}',
+            f'Размещен {format_datetime_locale(self.made_at)}',
+
+            '',
+            f'{n_items_label(len(self.items), "позиция", "позиции", "позиций")}:',
+            *[f'{i}. {item}' for i, item in enumerate(self.items, 1)],
+
+            '',
+            f'Общая сумма заказа: {self.get_price()} руб.'
+
+            '',
+            
+            None if self.book_days == 0 else 'Заказ успешно забронирован',
+            None if self.book_days == 0 else f'Оплата ожидается до {format_datetime_locale(self.get_latest_pay_datetime())}',
+            None if self.book_days == 0 else f'Предметы будут доставлены только после оплаты!',
+
+            None if self.book_days > 0 else 'Заказ успешно оплачен',
+            None if self.book_days > 0 else 'Предметы будут доставлены в течение дня, письмо о доставке придет вам на почту.',
+        ])
+
+
+def item_type_str_to_model(type_str):
+    return {
+        'FTF_UNIT': ftfUnit,
+        'FTF_SET': ftfSet,
+        'FTF_COMBO': ftfCombo
+    }.get(type_str)
+
+
+def get_shop_item(type_str, id):
+    model_type = item_type_str_to_model(type_str)
+    return None if model_type is None else model_type.query.get(id)
+
+
+def update_orders_expiration():
+    orders = Order.query.all()
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    for o in orders:
+        if o.status != 'BOOKED':
+            continue
+
+        if (now - o.made_at).total_seconds() / 60 / 60 / 24 > o.book_days:
+            o.status = 'EXPIRED'
+        
+    db.session.commit()
+
+
+def get_num_ordered(item):
+    update_orders_expiration()
+
+    orders = Order.query.filter((Order.status == 'BOOKED') | (Order.status == 'PAID')).all()
+    count = 0
+
+    for o in orders:
+        for order_item in o.items:
+            item_ = order_item.get_item()
+            
+            if item_ == item:
+                count += order_item.count
+            elif type(item_) == ftfCombo:
+                count += order_item.count * item_.count_item(item)
+
+    return count
+
+
+@app.route('/shop/get_ftf_units')
+def route_get_ftf_units():
+    without_set_parent = request.args.get('without_set_parent', False)
+    type_ = request.args.get('type', None)
+
+    ftf_units = ftfUnit.query.all()
+
+    if without_set_parent:
+        ftf_units = [u for u in ftf_units if u.get_ftf_set() is None]
+
+    if type_ is not None:
+        ftf_units = [u for u in ftf_units if u.type == type_]
+
+    return [u.to_dict() for u in ftf_units]
+
+
+@app.route('/shop/get_ftf_sets')
+def route_get_ftf_sets():
+    return [
+        s.to_dict() for s in ftfSet.query.all()
+    ]
+
+
+@app.route('/shop/create_ftf_unit', methods=['POST'])
+@admins_only
+def route_create_ftf_unit():
+    try:
+        name = request.form.get('name', '')[:50]
+        icon = request.files.get('icon')
+        type_ = request.form.get('type', 'HAMMER')
+        theme = request.form.get('theme', 'DEFAULT')
+        rarity = request.form.get('rarity', 'COMMON')
+        price = int(request.form.get('price'))
+        amount_stored = int(request.form.get('amount_stored'))
+    except Exception as ex:
+        print(ex)
+        return json_response(False, error="INVALID_DATA")
+
+    icon_file = save_file(icon)
+    ftf_unit = ftfUnit(name=name, theme=theme, type=type_, icon_file=icon_file,
+                       rarity=rarity, price=price, amount_stored=amount_stored)
+
+    db.session.add(ftf_unit)
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/edit_ftf_unit/<int:id>', methods=['POST'])
+@admins_only
+def route_edit_ftf_unit(id):
+    try:
+        name = request.form.get('name', '')[:50]
+        icon = request.files.get('icon')
+        price = int(request.form.get('price'))
+        amount_stored_delta = int(request.form.get('amount_stored_delta'))
+    except Exception as ex:
+        print(ex)
+        return json_response(False, error="INVALID_DATA")
+    
+    ftf_unit = ftfUnit.query.get(id)
+
+    if ftf_unit is None:
+        return json_response(False, error="NOT_FOUND")
+    
+    ftf_unit.name = name
+    ftf_unit.price = price
+    ftf_unit.amount_stored = max(0, ftf_unit.amount_stored + amount_stored_delta)
+
+    if icon is not None:
+        ftf_unit.icon_file.delete()
+        ftf_unit.icon_file = save_file(icon)
+    
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/delete_ftf_unit/<int:id>')
+@admins_only
+def route_delete_ftf_unit(id):
+    ftf_unit = ftfUnit.query.get(id)
+
+    if ftf_unit is None:
+        return json_response(False, error="NOT_FOUND")
+    
+    if ftf_unit.get_ftf_set() is not None:
+        return json_response(False, error="SET_PREVENTS_DELETION")
+    
+    ftf_unit.delete()
+
+    return json_response(True)
+
+
+@app.route('/shop/create_ftf_set', methods=['POST'])
+@admins_only
+def route_create_ftf_set():
+    name = request.json.get('name', '')
+    rarity = request.json.get('rarity', 'COMMON')
+    theme = request.json.get('theme', 'DEFAULT')
+    amount_stored = request.json.get('amount_stored', 0)
+    hammer_unit_id = request.json.get('hammer_unit_id', -1)
+    gem_unit_id = request.json.get('gem_unit_id', -1)
+
+    hammer_unit = ftfUnit.query.get(hammer_unit_id)
+    gem_unit = ftfUnit.query.get(gem_unit_id)
+
+    if hammer_unit is None or hammer_unit.get_ftf_set() is not None or gem_unit is None or gem_unit.get_ftf_set() is not None:
+        return json_response(False, error="INVALID_DATA")
+    
+    ftf_set = ftfSet(name=name, theme=theme, rarity=rarity, 
+                     amount_stored=amount_stored, hammer_unit=hammer_unit, gem_unit=gem_unit)
+
+    db.session.add(ftf_set)
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/edit_ftf_set/<int:id>', methods=['POST'])
+@admins_only
+def route_edit_ftf_set(id):
+    name = request.json.get('name', '')
+    amount_stored_delta = request.json.get('amount_stored_delta', 0)
+
+    ftf_set = ftfSet.query.get(id)
+
+    if ftf_set is None:
+        return json_response(False, error="NOT_FOUND")
+    
+    ftf_set.name = name
+    ftf_set.amount_stored = max(0, ftf_set.amount_stored + amount_stored_delta)
+
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/delete_ftf_set/<int:id>')
+@admins_only
+def route_delete_ftf_set(id):
+    ftf_set = ftfSet.query.get(id)
+
+    if ftf_set is None:
+        return json_response(False, error="NOT_FOUND")
+    
+    db.session.delete(ftf_set)
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/create_ftf_combo', methods=['POST'])
+@admins_only
+def route_create_ftf_combo():
+    name = request.json.get('name', '')
+    price = request.json.get('price', 0)
+    items = request.json.get('items', [])
+
+    if len(items) == 0:
+        return json_response(False, error="INVALID_DATA")
+    
+    combo = ftfCombo(name=name, price=price)
+    db.session.add(combo)
+    db.session.commit()
+
+    combo.add_form_items(items)
+
+    return json_response(True)
+
+
+@app.route('/shop/edit_ftf_combo/<int:id>', methods=['POST'])
+@admins_only
+def route_edit_ftf_combo(id):
+    name = request.json.get('name', '')
+    price = request.json.get('price', 0)
+    items = request.json.get('items', [])
+    
+    ftf_combo = ftfCombo.query.get(id)
+
+    if ftf_combo is None:
+        return json_response(False, error="NOT_FOUND")
+
+    if len(items) == 0:
+        return json_response(False, error="INVALID_DATA")
+    
+    ftf_combo.name = name
+    ftf_combo.price = price
+    ftf_combo.items = []
+    ftf_combo.add_form_items(items)
+
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/delete_ftf_combo/<int:id>')
+@admins_only
+def route_delete_ftf_combo(id):
+    ftf_combo = ftfCombo.query.get(id)
+
+    if ftf_combo is None:
+        return json_response(False, error="NOT_FOUND")
+    
+    db.session.delete(ftf_combo)
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/get_ftf_items')
+def route_get_shop_items():
+    return {
+        'ftf_units': [u.to_dict() for u in ftfUnit.query.all()],
+        'ftf_sets': [s.to_dict() for s in ftfSet.query.all()],
+        'ftf_combos': [c.to_dict() for c in ftfCombo.query.all()]
+    }
+
+
+@app.route('/shop/order', methods=['POST'])
+@json_login_required
+def route_order():
+    items = request.json.get('items')
+
+    def filter_type(model_class, shop_type):
+        return [(model_class.query.get(item['id']), item['count'], f'{shop_type}{item["id"]}') for item in items if item['type'] == shop_type]
+
+    ftf_units = filter_type(ftfUnit, 'FTF_UNIT')
+    ftf_sets = filter_type(ftfSet, 'FTF_SET')
+    ftf_combos = filter_type(ftfCombo, 'FTF_COMBO')
+
+    used_table = {}
+    errors = []
+    total_price = 0
+
+    for (ftf_item, count, idf) in ftf_units + ftf_sets + ftf_combos:
+        if ftf_item is None:
+            errors.append({
+                'item_identifier': idf,
+                'type': 'NOT_FOUND'
+            })
+            continue
+
+        num_available = 0
+
+        if type(ftf_item) == ftfCombo:
+            num_available = ftf_item.num_available(reserved_table=used_table)
+        else:
+            num_available = ftf_item.num_available()
+
+        if count > num_available:
+            errors.append({
+                'item_identifier': idf,
+                'type': 'NOT_ENOUGH',
+                'max': num_available
+            })
+        
+        final_count = min(num_available, count)
+        
+        if type(ftf_item) == ftfCombo:
+            for item in ftf_item.items:
+                label = repr(item.get_item())
+                used_table[label] = used_table.get(label, 0) + item.count * final_count
+        else:
+            used_table[final_count] = final_count
+
+        total_price += final_count * ftf_item.get_price()
+
+    if len(errors) > 0:
+        return json_response(False, error='HAS_ITEM_ERRORS', item_errors=errors)
+    
+    if len(ftf_units + ftf_sets + ftf_combos) == 0:
+        return json_response(False, error='EMPTY_ORDER')
+
+    if current_user.balance < total_price:
+        return json_response(False, error='INSUFFICIENT_BALANCE')
+
+    order = Order(made_by=current_user, status='PAID')
+    
+    for (ftf_unit, count, idf) in ftf_units:
+        order.add_item(ftf_unit=ftf_unit, count=count, commit=False)
+
+    for (ftf_set, count, idf) in ftf_sets:
+        order.add_item(ftf_set=ftf_set, count=count, commit=False)
+
+    for (ftf_combo, count, idf) in ftf_combos:
+        order.add_item(ftf_combo=ftf_combo, count=count, commit=False)
+
+    current_user.balance -= total_price
+
+    db.session.add(order)
+    db.session.commit()
+
+    send_email(
+        current_user.email,
+        subject="Заказ успешно оформлен",
+        content=str(order)
+    )
+
+    return json_response(True)
+
+
+@app.route('/shop/get_item/<string:type>/<int:id>')
+def route_get_item(type, id):
+    item = get_shop_item(type, id)
+    return json_response(False, error="NOT_FOUND") if item is None else json_response(True, item=item.to_dict())
+
+
+@app.route('/shop/get_orders')
+def route_get_orders():
+    orders = Order.query.order_by(Order.id.desc()).all()
+
+    return json_response(True, orders=[o.to_dict() for o in orders])
+
+
+@app.route('/shop/ship_order/<int:id>')
+@admins_only
+def route_ship_order(id):
+    order = Order.query.get(id)
+
+    if order is None:
+        return json_response(False, error='NOT_FOUND')
+    
+    if order.status != 'PAID':
+        return json_response(False, error='INVALID_CURRENT_STATUS')
+
+    for order_item in order.items:
+        item = order_item.get_item()
+        count = order_item.count
+
+        if type(item) == ftfCombo:
+            for combo_item in item.items:
+                item_ = combo_item.get_item()
+                count_ = combo_item.count
+                item_.amount_stored = max(0, item_.amount_stored - count_ * count)
+        else:
+            item.amount_stored = max(0, item.amount_stored - count)
+    
+    order.status = 'SHIPPED'
+
+    send_email(
+        order.made_by.email,
+        subject="Заказ доставлен!",
+        content=build_multiline([
+            str(order),
+            '',
+            f'Заказ был доставлен {format_datetime_locale(now_utc())}'
+        ])
+    )
+
+    db.session.commit()
+
+    return json_response(True)
+
+
+
