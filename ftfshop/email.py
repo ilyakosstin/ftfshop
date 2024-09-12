@@ -1,8 +1,9 @@
+from ftfshop import db
 from email.message import EmailMessage
 import ssl
 import smtplib
 import uuid
-import datetime
+import json
 import config
 from ftfshop.utils import now_utc
 
@@ -23,16 +24,29 @@ def send_email(to_email, subject='', content=''):
     smtp.quit()
 
 
+class EmailConfirmation(db.Model):
+    key = db.Column(db.String(100), primary_key=True)
+    type = db.Column(db.String(20), nullable=False)
+    datetime = db.Column(db.DateTime(), default=lambda: now_utc())
+    payload_json = db.Column(db.String(512), nullable=False)
+
+    @property
+    def payload(self):
+        return json.loads(self.payload_json)
+
+
 class EmailConfirmationManager:
-    def __init__(self):
-        self.confirmations = {}
+    @property
+    def confirmations(self):
+        return EmailConfirmation.query.all()
 
     def remove_old(self):
-        now = now_utc()
+        now = now_utc().replace(tzinfo=None)
 
-        for k, v in self.confirmations.items():
-            if (now - v['datetime']).seconds / 60 > config.email_conf_lifetime_minutes:
-                del self.confirmations[k]
+        for conf in self.confirmations:
+            if (now - conf.datetime).seconds / 60 > config.email_conf_lifetime_minutes:
+                db.session.delete(conf)
+        db.session.commit()
 
     def send(self, email_address, subject, content, payload, type='register'):
         key = uuid.uuid4().hex
@@ -43,21 +57,25 @@ class EmailConfirmationManager:
             content=content.format(key=key)
         )
 
-        self.confirmations[key] = {
-            'type': type,
-            'payload': payload,
-            'datetime': now_utc()
-        }
+        conf = EmailConfirmation(key=key, type=type, payload_json=json.dumps(payload))
+
+        db.session.add(conf)
+        db.session.commit()
 
     def complete(self, key):
         self.remove_old()
 
-        print(self.confirmations)
+        conf = EmailConfirmation.query.get(key)
 
-        if key not in self.confirmations:
+        if conf is None:
             return None
         
-        return self.confirmations.pop(key)['payload']
+        payload = conf.payload
+
+        db.session.delete(conf)
+        db.session.commit()
+
+        return payload
 
 
 email_confirmation_manager = EmailConfirmationManager()

@@ -1,7 +1,7 @@
 
 user_files_folder = 'user_files'
 email_conf_lifetime_minutes = 5
-max_accounts_per_email = 3
+max_accounts_per_email = 10
 secret_key = 'HEYY'
 host = '0.0.0.0'
 

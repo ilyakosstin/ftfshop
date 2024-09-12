@@ -8,4 +8,4 @@ wsgi_app = 'ftfshop:app'
 keyfile = './ssl/privkey.pem'
 certfile = './ssl/fullchain.pem'
 preload_app = True
-preload = True
+#preload = True

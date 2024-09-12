@@ -76,8 +76,8 @@ def is_email_available_for(email, user=AnonymousUser):
         return True
     
     reg_att = sum([
-        c['type'] == 'register' and c['payload']['email'] == email
-        for c in email_confirmation_manager.confirmations.values()
+        conf.type == 'register' and conf.payload['email'] == email
+        for conf in email_confirmation_manager.confirmations
     ])
 
     existing_count = User.query.filter_by(email=email).count()
@@ -97,8 +97,8 @@ def is_roblox_id_available_for(roblox_id, user=AnonymousUser):
         return True
     
     is_reg = any([
-        c['type'] == 'register' and c['payload']['roblox_id'] == roblox_id
-        for c in email_confirmation_manager.confirmations.values()
+        conf.type == 'register' and conf.payload['roblox_id'] == roblox_id
+        for conf in email_confirmation_manager.confirmations
     ])
 
     u = User.query.filter_by(roblox_id=roblox_id).first()
