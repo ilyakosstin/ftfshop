@@ -1,15 +1,14 @@
 import {createContext} from 'react'
 
 export const ftfContext = createContext({})
-export const BACKEND = 'https://ftfshop.ru'//'http://localhost'// //
+export const BACKEND = 'https://ftfshop.ru'//'http://localhost/'////// //
 
 
 export const itemRarityTypes = {
     'COMMON': {singular: 'Ширпотреб', plural: 'Ширпотребы', color: '#1c8500'},
     'RARE': {singular: 'Редкий', plural: 'Редкие', color: '#02c9c9'},
     'EPIC': {singular: 'Эпический', plural: 'Эпические', color: '#ff00e4'},
-    'LEGENDARY': {singular: 'Легендарный', plural: 'Легендарные', color: '#d1b92a'},
-    'UNIQUE': {singular: 'Уникальный', plural: 'Уникальные', color: 'red'}
+    'LEGENDARY': {singular: 'Легендарный', plural: 'Легендарные', color: '#d1b92a'}
 }
 
 export const itemThemeTypes = {

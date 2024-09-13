@@ -1,9 +1,11 @@
 import { useState, useEffect, useReducer, useMemo } from 'react'
-import { IconButton, Link, Button, Badge } from '@mui/material'
+import { IconButton, Link, ListItemIcon, Button, Badge, Drawer, List, ListItem, ListItemButton, ListItemText, Divider, Box} from '@mui/material'
 import { ftfContext, quickFetch, roubleLabel } from './utils'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import ShopItemInspector from "./Components/ShopItemInspector"
 import ShoppingCart from "./shoppingCart"
+import MenuIcon from '@mui/icons-material/Menu';
+import LoginIcon from '@mui/icons-material/Login';
 import { DepositAlert } from './Pages/Deposit'
 
 import Register from './Pages/Auth/Register'
@@ -34,6 +36,7 @@ export default function App() {
     const [currentUser, setCurrentUser] = useState(null)
     const [inspectData, setInspectData] = useState(null)
     const shoppingCart = useMemo(() => new ShoppingCart(forceUpdate), [])
+    const [sideMenuOpen, toggleSideMenu] = useState(false)
 
     const inspectItem = (item, options) => {
         setInspectData({item, open: true, ...options})
@@ -71,13 +74,13 @@ export default function App() {
                 <div className="flex gap-2 p-2">
                     <a href="/" className="font-semibold hover:underline text-2xl">ftfShop</a>
 
-                    <nav className="w-full flex gap-3 justify-center">
+                    <nav className="w-full gap-3 justify-center hidden sm:flex">
                         {currentUser && currentUser.id > 0 && currentUser.is_admin && <Button href="/panel"><span className="text-gray-800">Панель админа</span></Button>}
                         <Button href="/my_orders"><span className="text-gray-800">Мои заказы</span></Button>
                         <Button href="#"><span className="text-gray-800">Настройки</span></Button>
                     </nav>
 
-                    <div className="flex gap-0 items-center">
+                    <div className="gap-0 items-center hidden sm:flex">
                         {currentUser && currentUser.id < 0 && <Button variant="contained" href="/login">Войти</Button>}
                         {(!currentUser || currentUser && currentUser.id >= 0) && (
                             <>
@@ -94,6 +97,10 @@ export default function App() {
                             </>
                         )}
 
+                    </div>
+                    
+                    <div className="ml-auto sm:hidden">
+                        <IconButton onClick={() => toggleSideMenu(true)}><MenuIcon/></IconButton>
                     </div>
                 </div>
 
@@ -130,8 +137,63 @@ export default function App() {
                 />
             )}
 
-
             <DepositAlert/>
+
+            <Drawer
+                open={sideMenuOpen}
+                onClose={() => toggleSideMenu(false)}
+                anchor="right"
+            >   
+                <div className="min-w-[200px]">
+                    <List>
+                        {currentUser && currentUser.id < 0 && (
+                            <ListItem>
+                                <ListItemButton href="/login">
+                                    <ListItemIcon>
+                                        <LoginIcon/>
+                                    </ListItemIcon>
+                                    <ListItemText>
+                                        Войти
+                                    </ListItemText>
+                                </ListItemButton>
+                            </ListItem> 
+                        )}
+
+                        {currentUser && currentUser.is_admin && (
+                            <ListItem>
+                                <ListItemButton href="/panel">
+                                    <ListItemText>
+                                        Панель админа
+                                    </ListItemText>
+                                </ListItemButton>
+                            </ListItem>
+                        )}
+
+                        {currentUser && currentUser.id > 0 && (
+                            <>
+                                <ListItem>
+                                    <ListItemButton href="/my_orders">
+                                        <ListItemText>
+                                            Мои заказы
+                                        </ListItemText>
+                                    </ListItemButton>
+                                </ListItem>
+                                <ListItem>
+                                    <ListItemButton onClick={logout}>
+                                        <ListItemIcon>
+                                            <LogoutIcon />
+                                        </ListItemIcon>
+                                        <ListItemText>
+                                            Выйти
+                                        </ListItemText>
+                                    </ListItemButton>
+                                </ListItem>
+                            </>
+                        )}
+                    </List>
+                </div>
+
+            </Drawer>
         </ftfContext.Provider>
 
     )

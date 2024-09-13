@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import Form from "../Components/Form/Form";
 import { RoublePriceInput } from "../Components/Form/Input";
 import Page from "../Components/Page";
-import { quickFetch, roubleLabel } from "../utils";
-import { Dialog, DialogTitle, DialogActions, DialogContent, Alert, AlertTitle, Button } from "@mui/material";
+import { quickFetch, roubleLabel, ftfContext} from "../utils";
+import { Dialog, DialogTitle, DialogActions, DialogContent, Alert, AlertTitle, Button} from "@mui/material";
 
 
 
 export function DepositAlert() {
+    const {updateUserData} = useContext(ftfContext)
     const [amount, setAmount] = useState(null)
     const [open, setOpen] = useState(false)
 
@@ -18,6 +19,7 @@ export function DepositAlert() {
                 return
             setAmount(r.sum)
             setOpen(true)
+            updateUserData()
         })
         .catch(() => {})
     }, [])
@@ -55,7 +57,8 @@ export default function Deposit() {
             location.replace(r.url)
 
             return {
-                muiAlert:'Перенаправляем вас на сайт оплаты.'
+                muiAlert: 'info',
+                value: 'Перенаправляем вас на сайт оплаты.'
             }
         })
         .catch(() => {

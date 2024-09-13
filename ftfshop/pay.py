@@ -36,7 +36,7 @@ def get_ym_operation(label):
     return None if len(history.operations) == 0 else history.operations[0]
 
 
-def get_successful_operations(user, type):
+def get_successful_operations(user, type, commit=False):
     db_operations = YooMoneyOperation.query.filter_by(user_id=user.id, type=type).all()
     result = []
 
@@ -52,7 +52,8 @@ def get_successful_operations(user, type):
         })
         db.session.delete(db_oper)
 
-    db.session.commit()
+    if commit:
+        db.session.commit()
 
     return result
 
@@ -79,7 +80,9 @@ def create_operation(user, amount, type, payload):
 @app.route('/pay/deposit/<float:amount>')
 @login_required
 def route_deposit(amount):
-    if amount < 0.01:
+    amount = round(amount, 2)
+
+    if amount == 0:
         return json_response(False, error='INVALID_AMOUNT')
 
     url = create_operation(current_user, amount, 'DEPOSIT', {'amount': amount})
@@ -96,8 +99,11 @@ def route_get_paid_deposit():
     for oper in operations:
         sum_ += oper['payload']['amount']
 
-    return json_response(True, sum=sum_)
+    current_user.balance += sum_
+    
+    db.session.commit()
 
+    return json_response(True, sum=sum_)
 
 
 @app.route('/pay/gimme/<int:amount>')

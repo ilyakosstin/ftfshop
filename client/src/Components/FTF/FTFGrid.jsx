@@ -1,7 +1,7 @@
 import { useEffect, useState, useContext } from "react";
 import { RawSimpleInput } from "../Form/Input";
 import { quickFetch, itemRarityTypes, itemThemeTypes, simpleSearch, ftfContext, areSameItems} from "../../utils";
-import {Select, MenuItem} from "@mui/material"
+import {Select, MenuItem, Link} from "@mui/material"
 import FTFGridItem from "./FTFGridItem";
 import { FTFThemeLabel, FTFRarityLabel } from "./FTFGridItem";
 
@@ -14,7 +14,6 @@ function ftfComboContainsRarity(combo, rarity) {
     return combo.items.some(item => item.item.rarity == rarity)
 }
 
-
 export default function FTFGtid({onClick}) {
     const {shoppingCart} = useContext(ftfContext)
     const [error, setError] = useState(null)
@@ -23,6 +22,7 @@ export default function FTFGtid({onClick}) {
     const [theme, setTheme] = useState('ALL')
     const [rarity, setRarity] = useState('ALL')
     const [query, setQuery] = useState('')
+    const [selectorsOpen, setSelectorsOpen] = useState(false)
 
     const getShowedItems = () => {
         if(!items)
@@ -71,65 +71,83 @@ export default function FTFGtid({onClick}) {
     const showedItems = getShowedItems()
 
     return (
-        <div className="w-full flex flex-col gap-2 items-center h-full">
-            <RawSimpleInput
-                type="text"
-                placeholder="Поиск"
-                onChange={(e) => setQuery(e.target.value)}
-            />
-            <div className="w-full mb-3 grid grid-cols-3 gap-2">
-                <div className="flex gap-2 w-full items-center">
-                    <span>Тип:</span>
-                    <Select 
-                        value={type}
-                        size="small"
-                        sx={{width:"100%"}}
-                        onChange={e => setType(e.target.value)}
-                    >
-                        <MenuItem value="ALL">Все</MenuItem>
-                        <MenuItem value="FTF_UNIT">Молоты и гемы</MenuItem>
-                        <MenuItem value="FTF_SET">Сеты (молот + гем)</MenuItem>
-                        <MenuItem value="FTF_COMBO">Наши наборы</MenuItem>
-                    </Select>
-                </div>
+        <div className="w-full">
+            <div className="w-full mb-3">
+                <RawSimpleInput
+                    type="text"
+                    placeholder="Поиск"
+                    onChange={(e) => setQuery(e.target.value)}
+                />
 
-                <div className="flex gap-2 w-full items-center">
-                    <span>Редкость:</span>
-                    <Select
-                        value={rarity}
-                        size="small"
-                        sx={{width:"100%"}}
-                        onChange={e => setRarity(e.target.value)}>
-                        <MenuItem value="ALL">Все</MenuItem>
-                        {Object.keys(itemRarityTypes).map((k, i) => (
-                            <MenuItem value={k} key={i}>
-                                <FTFRarityLabel plural={true} name={k}/>
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </div>
+                {!selectorsOpen && (
+                    <div className="mt-1">
+                        <Link component="button" onClick={() => setSelectorsOpen(true)}>Параметры поиска...</Link>
+                    </div>
+                )}
 
-                <div className="flex gap-2 w-full items-center">
-                    <span>Тема:</span>
-                    <Select 
-                        value={theme}
-                        size="small"
-                        sx={{width:"100%"}}
-                        onChange={e => setTheme(e.target.value)}>
-                        <MenuItem value="ALL">Все</MenuItem>
-                        {Object.keys(itemThemeTypes).map((k, i) => (
-                            <MenuItem value={k} key={i}>
-                                <FTFThemeLabel plural={true} name={k}/>
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </div>
+                {selectorsOpen && (
+                    <div className="w-full mt-2 gap-2 flex flex-wrap ">
+                        <div className="flex gap-2 items-center grow min-w-[175px]">
+                            <span>Тип:</span>
+                            <Select 
+                                value={type}
+                                size="small"
+                                sx={{width:"100%"}}
+                                onChange={e => setType(e.target.value)}
+                            >
+                                <MenuItem value="ALL">Все</MenuItem>
+                                <MenuItem value="FTF_UNIT">Молоты и гемы</MenuItem>
+                                <MenuItem value="FTF_SET">Сеты (молот + гем)</MenuItem>
+                                <MenuItem value="FTF_COMBO">Наши наборы</MenuItem>
+                            </Select>
+                        </div>
 
+                        <div className="flex gap-2 items-center grow min-w-[175px]">
+                            <span>Редкость:</span>
+                            <Select
+                                value={rarity}
+                                size="small"
+                                sx={{width:"100%"}}
+                                onChange={e => setRarity(e.target.value)}>
+                                <MenuItem value="ALL">Все</MenuItem>
+                                {Object.keys(itemRarityTypes).map((k, i) => (
+                                    <MenuItem value={k} key={i}>
+                                        <FTFRarityLabel plural={true} name={k}/>
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                        </div>
+
+                        <div className="flex gap-2 items-center grow min-w-[175px]">
+                            <span>Тема:</span>
+                            <Select 
+                                value={theme}
+                                size="small"
+                                sx={{width:"100%"}}
+                                onChange={e => setTheme(e.target.value)}>
+                                <MenuItem value="ALL">Все</MenuItem>
+                                {Object.keys(itemThemeTypes).map((k, i) => (
+                                    <MenuItem value={k} key={i}>
+                                        <FTFThemeLabel plural={true} name={k}/>
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                        </div>
+                    </div>
+                )}
             </div>
 
-            {!items && !error && <span>Загрузка...</span>}
-            {error && <span>Произошла ошибка!</span>}
-            {!error && showedItems && showedItems.length == 0 && <span>Пусто.</span>}
+            {!items && !error && (
+                <p className="text-center w-full mt-6 text-lg">Загрузка...</p>
+            )}
+            {error && (
+                <p className="text-center w-full mt-6 text-lg">Произошла ошибка!</p>
+            )}
+            {!error && showedItems && showedItems.length == 0 && (
+                <p className="text-center w-full mt-6 text-lg">Пусто.</p>
+            )}
+
+
             {!error && showedItems && showedItems.length > 0 && (
                 <ul className="grid gap-2 w-full" style={{gridTemplateColumns:'repeat(auto-fill, minmax(200px, 1fr))'}}>
                     {showedItems.map((item, i) => (

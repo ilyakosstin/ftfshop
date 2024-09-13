@@ -389,7 +389,7 @@ def route_create_ftf_unit():
         type_ = request.form.get('type', 'HAMMER')
         theme = request.form.get('theme', 'DEFAULT')
         rarity = request.form.get('rarity', 'COMMON')
-        price = int(request.form.get('price'))
+        price = round(float(request.form.get('price')), 2)
         amount_stored = int(request.form.get('amount_stored'))
     except Exception as ex:
         print(ex)
@@ -411,7 +411,7 @@ def route_edit_ftf_unit(id):
     try:
         name = request.form.get('name', '')[:50]
         icon = request.files.get('icon')
-        price = int(request.form.get('price'))
+        price = round(float(request.form.get('price')), 2)
         amount_stored_delta = int(request.form.get('amount_stored_delta'))
     except Exception as ex:
         print(ex)
@@ -513,7 +513,7 @@ def route_delete_ftf_set(id):
 @admins_only
 def route_create_ftf_combo():
     name = request.json.get('name', '')
-    price = request.json.get('price', 0)
+    price = round(request.json.get('price', 0), 2)
     items = request.json.get('items', [])
 
     if len(items) == 0:
@@ -532,7 +532,7 @@ def route_create_ftf_combo():
 @admins_only
 def route_edit_ftf_combo(id):
     name = request.json.get('name', '')
-    price = request.json.get('price', 0)
+    price = round(request.json.get('price', 0), 2)
     items = request.json.get('items', [])
     
     ftf_combo = ftfCombo.query.get(id)
