@@ -4,6 +4,7 @@ email_conf_lifetime_minutes = 5
 max_accounts_per_email = 10
 secret_key = 'HEYY'
 host = '0.0.0.0'
+book_pay_per_day = 1
 
 dev = False
 

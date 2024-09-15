@@ -7,6 +7,8 @@ from sqlalchemy.orm import backref
 from ftfshop.auth import is_admin, json_login_required, admins_only
 from ftfshop.utils import format_datetime_locale, build_multiline, n_items_label, pad_every_line, now_utc
 from ftfshop.email import send_email
+import math
+import config
 
 order_item_order = db.Table('order_item_order',
     db.Column('order_item_id', db.Integer(), db.ForeignKey('order_item.id')),
@@ -20,6 +22,8 @@ ftf_combo_ftf_combo_item = db.Table('ftf_combo_ftf_combo_item',
 
 
 class ftfUnit(db.Model):
+    SHOP_TYPE = 'FTF_UNIT'
+
     id = db.Column(db.Integer(), primary_key=True)
     name = db.Column(db.String(50))
     theme = db.Column(db.String(30))
@@ -30,13 +34,14 @@ class ftfUnit(db.Model):
     icon_file_id = db.Column(db.Integer(), db.ForeignKey('file.id'))
     icon_file = db.relationship('File')
 
+
     def num_available(self):
         return self.amount_stored - get_num_ordered(self)
 
     def to_dict(self):
         return {
             'id': self.id,
-            'shop_type': 'FTF_UNIT',
+            'shop_type': self.SHOP_TYPE,
             'type': self.type,
             'name': self.name,
             'theme': self.theme,
@@ -57,7 +62,7 @@ class ftfUnit(db.Model):
         return f'{self.name} ({self.price} руб.)'
 
     def __repr__(self):
-        return f'FTF_UNIT{self.id}'
+        return f'{self.SHOP_TYPE}_{self.id}'
 
     def delete(self):
         self.icon_file.delete()
@@ -66,6 +71,8 @@ class ftfUnit(db.Model):
 
 
 class ftfSet(db.Model):
+    SHOP_TYPE = 'FTF_SET'
+
     id = db.Column(db.Integer(), primary_key=True)
     name = db.Column(db.String(50))
     theme = db.Column(db.String(30))
@@ -94,7 +101,7 @@ class ftfSet(db.Model):
     def to_dict(self):
         return {
             'id': self.id,
-            'shop_type': 'FTF_SET',
+            'shop_type': self.SHOP_TYPE,
             'name': self.name,
             'theme': self.theme,
             'rarity': self.rarity,
@@ -113,7 +120,7 @@ class ftfSet(db.Model):
         ])
 
     def __repr__(self):
-        return f'FTF_SET{self.id}'
+        return f'{self.SHOP_TYPE}_{self.id}'
 
 
 class ftfComboItem(db.Model):
@@ -141,6 +148,8 @@ class ftfComboItem(db.Model):
 
 
 class ftfCombo(db.Model):
+    SHOP_TYPE = 'FTF_COMBO'
+
     id = db.Column(db.Integer(), primary_key=True)
     name = db.Column(db.String(50))
     price = db.Column(db.Float(2))
@@ -149,7 +158,7 @@ class ftfCombo(db.Model):
     def to_dict(self):
         return {
             'id': self.id,
-            'shop_type': 'FTF_COMBO',
+            'shop_type': self.SHOP_TYPE,
             'name': self.name,
             'price': self.price,
             'items': [
@@ -207,7 +216,7 @@ class ftfCombo(db.Model):
         return sum([item.count for item in self.items])
 
     def __repr__(self):
-        return f'FTF_COMBO{self.id}'
+        return f'{self.SHOP_TYPE}_{self.id}'
 
     def __str__(self):
         return build_multiline([
@@ -251,8 +260,10 @@ class Order(db.Model):
     id = db.Column(db.Integer(), primary_key=True)
     made_at = db.Column(db.DateTime(), default=lambda: datetime.datetime.now(datetime.timezone.utc))
     book_days = db.Column(db.Integer(), default=0)
+    coupon_id = db.Column(db.Integer(), db.ForeignKey('coupon.id'))
     made_by_id = db.Column(db.Integer(), db.ForeignKey('user.id'), nullable=False)
     status = db.Column(db.String(50)) # BOOKED, PAID, SHIPPED, EXPIRED
+    coupon = db.relationship('Coupon', backref=backref('order', uselist=False))
     made_by = db.relationship('User', backref='orders')
     items = db.relationship('OrderItem', secondary=order_item_order, backref='orders')
 
@@ -266,8 +277,11 @@ class Order(db.Model):
             'items': [
                 i.to_dict() for i in self.items
             ],
-            'price': self.get_price(),
-            'latest_pay_datetime': self.get_latest_pay_datetime()
+            'raw_price': self.get_price(raw=True),
+            'price': self.get_price(raw=False),
+            'latest_pay_date': self.get_latest_pay_date(),
+            'book_days': self.book_days,
+            'coupon': None if self.coupon is None else self.coupon.to_dict()
         }
 
     def add_item(self, commit=True, count=1, **kwargs):
@@ -278,16 +292,24 @@ class Order(db.Model):
         if commit:
             db.session.commit()
 
-    def get_price(self):
-        price = 0
+    def get_price(self, raw=False):
+        raw_price = 0
         for item in self.items:
-            price += item.count * item.get_item().get_price()
-        return price
+            raw_price += item.count * item.get_item().get_price()
+
+        if raw or self.coupon is None:
+            return raw_price
+
+        return self.coupon.apply_discount(raw_price)
     
-    def get_latest_pay_datetime(self):
+    def get_latest_pay_date(self):
         if self.book_days == 0:
             return None
-        return self.made_at + datetime.timedelta(days=self.book_days)
+        return self.made_at.date() + datetime.timedelta(days=self.book_days)
+
+    def is_expired(self):
+        return self.status == 'EXPIRED' or self.status == 'BOOKED' and \
+            now_utc().date() > self.made_at.date() + datetime.timedelta(days=self.book_days)
 
     def __str__(self):
         return build_multiline([
@@ -304,12 +326,49 @@ class Order(db.Model):
             '',
             
             None if self.book_days == 0 else 'Заказ успешно забронирован',
-            None if self.book_days == 0 else f'Оплата ожидается до {format_datetime_locale(self.get_latest_pay_datetime())}',
+            None if self.book_days == 0 else f'Оплата ожидается до {format_datetime_locale(self.get_latest_pay_date())}',
             None if self.book_days == 0 else f'Предметы будут доставлены только после оплаты!',
 
             None if self.book_days > 0 else 'Заказ успешно оплачен',
             None if self.book_days > 0 else 'Предметы будут доставлены в течение дня, письмо о доставке придет вам на почту.',
         ])
+
+
+class Coupon(db.Model):
+    id = db.Column(db.Integer(), primary_key=True)
+    owner_id = db.Column(db.Integer(), db.ForeignKey('user.id'))
+    expire_date = db.Column(db.Date())
+    absolute_discount = db.Column(db.Float(2))
+    relative_discount = db.Column(db.Float(2))
+    owner = db.relationship('User', backref='coupons')
+
+    def __init__(self, days=None, **kwargs):
+        expire_date = None if days is None else now_utc().date() + datetime.timedelta(days=days)
+        super().__init__(expire_date=expire_date, **kwargs)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'expire_date': self.expire_date,
+            'absolute_discount': self.absolute_discount,
+            'relative_discount': self.relative_discount
+        }
+    
+    def apply_discount(self, price):
+        if self.absolute_discount is not None:
+            return round(max(0, price - self.absolute_discount), 2)
+        elif self.relative_discount is not None:
+            return round(max(0, price * (100 - self.relative_discount) / 100), 2)
+        return price
+    
+    def is_used(self):
+        return self.order is not None
+    
+    def is_expired(self):
+        return self.expire_date is not None and now_utc().date() > self.expire_date
+    
+    def is_valid_to_use(self, user):
+        return not self.is_used() and not self.is_expired() and user == self.owner
 
 
 def item_type_str_to_model(type_str):
@@ -325,15 +384,21 @@ def get_shop_item(type_str, id):
     return None if model_type is None else model_type.query.get(id)
 
 
+def get_shop_item_by_identifier(identifier):
+    idx = identifier.rfind('_')
+    if idx == -1:
+        return None
+    return get_shop_item(identifier[:idx], int(identifier[idx + 1:]))
+
+
 def update_orders_expiration():
     orders = Order.query.all()
-    now = datetime.datetime.now(datetime.timezone.utc)
 
     for o in orders:
         if o.status != 'BOOKED':
             continue
 
-        if (now - o.made_at).total_seconds() / 60 / 60 / 24 > o.book_days:
+        if o.is_expired():
             o.status = 'EXPIRED'
         
     db.session.commit()
@@ -355,6 +420,10 @@ def get_num_ordered(item):
                 count += order_item.count * item_.count_item(item)
 
     return count
+
+
+def get_book_price(order_price, book_days):
+    return round(order_price * (100 + book_days * config.book_pay_per_day) / 100, 2)
 
 
 @app.route('/shop/get_ftf_units')
@@ -576,36 +645,33 @@ def route_get_shop_items():
     }
 
 
-@app.route('/shop/order', methods=['POST'])
-@json_login_required
-def route_order():
-    items = request.json.get('items')
-
-    def filter_type(model_class, shop_type):
-        return [(model_class.query.get(item['id']), item['count'], f'{shop_type}{item["id"]}') for item in items if item['type'] == shop_type]
-
-    ftf_units = filter_type(ftfUnit, 'FTF_UNIT')
-    ftf_sets = filter_type(ftfSet, 'FTF_SET')
-    ftf_combos = filter_type(ftfCombo, 'FTF_COMBO')
-
+def search_for_errors(items):
     used_table = {}
     errors = []
-    total_price = 0
 
-    for (ftf_item, count, idf) in ftf_units + ftf_sets + ftf_combos:
-        if ftf_item is None:
+    items = [item for item in items if type(item) != ftfCombo] + \
+        [item for item in items if type(item) == ftfCombo]
+
+    for (item, count, idf) in items:
+        if item is None:
             errors.append({
                 'item_identifier': idf,
                 'type': 'NOT_FOUND'
             })
             continue
-
+            
         num_available = 0
 
-        if type(ftf_item) == ftfCombo:
-            num_available = ftf_item.num_available(reserved_table=used_table)
+        if type(item) == ftfCombo:
+            num_available = item.num_available(reserved_table=used_table)
+        elif type(item) in [ftfUnit, ftfSet]:
+            num_available = item.num_available()
         else:
-            num_available = ftf_item.num_available()
+            errors.append({
+                'item_identifier': idf,
+                'type': 'UNKNOWN_TYPE'
+            })
+            continue
 
         if count > num_available:
             errors.append({
@@ -615,46 +681,110 @@ def route_order():
             })
         
         final_count = min(num_available, count)
-        
-        if type(ftf_item) == ftfCombo:
-            for item in ftf_item.items:
-                label = repr(item.get_item())
-                used_table[label] = used_table.get(label, 0) + item.count * final_count
+
+        if type(item) == ftfCombo:
+            for item_ in item.items:
+                label = repr(item_.get_item())
+                used_table[label] = used_table.get(label, 0) + item_.count * final_count
         else:
             used_table[final_count] = final_count
+    
+    return errors
 
-        total_price += final_count * ftf_item.get_price()
+
+def find_order_price(items):
+    total_price = 0
+
+    for (item, count, _) in items:
+        total_price += item.get_price() * count
+    
+    return total_price
+
+
+@app.route('/shop/order', methods=['POST'])
+@json_login_required
+def route_order():
+    order_type = request.json.get('order_type', 'BUY')
+    coupon_id = request.json.get('coupon_id')
+    book_days = 0 if order_type == 'BUY' else request.json.get('book_days', 1)
+    items = request.json.get('items')
+    order_items = [
+        (
+            get_shop_item_by_identifier(item['item_identifier']),
+            item['count'],
+            item['item_identifier']
+        )
+        for item in items
+    ]
+
+    errors = search_for_errors(order_items)
 
     if len(errors) > 0:
         return json_response(False, error='HAS_ITEM_ERRORS', item_errors=errors)
     
-    if len(ftf_units + ftf_sets + ftf_combos) == 0:
+    if len(order_items) == 0:
         return json_response(False, error='EMPTY_ORDER')
-
-    if current_user.balance < total_price:
-        return json_response(False, error='INSUFFICIENT_BALANCE')
-
-    order = Order(made_by=current_user, status='PAID')
     
-    for (ftf_unit, count, idf) in ftf_units:
-        order.add_item(ftf_unit=ftf_unit, count=count, commit=False)
+    order_price = find_order_price(order_items)
+    coupon = None
 
-    for (ftf_set, count, idf) in ftf_sets:
-        order.add_item(ftf_set=ftf_set, count=count, commit=False)
+    if coupon_id is not None:
+        coupon = Coupon.query.get(coupon_id)
+        if coupon is None or not coupon.is_valid_to_use(current_user):
+            return json_response(False, error='INVALID_COUPON')
 
-    for (ftf_combo, count, idf) in ftf_combos:
-        order.add_item(ftf_combo=ftf_combo, count=count, commit=False)
+    to_pay = get_book_price(order_price, book_days) if order_type == 'BOOK' else order_price
+    to_pay = to_pay if coupon is None else coupon.apply_discount(to_pay)
 
-    current_user.balance -= total_price
+    if current_user.balance < to_pay:
+        return json_response(False, error='INSUFFICIENT_BALANCE')
+    
+    order = Order(
+        made_by=current_user,
+        status='PAID' if order_type == 'BUY' else 'BOOKED',
+        book_days=book_days,
+        coupon=coupon
+    )
+
+    for (item, count, _) in order_items:
+        lbl = item.SHOP_TYPE.lower()
+        order.add_item(**{lbl: item}, count=count, commit=False)
+    
+    current_user.balance -= to_pay
 
     db.session.add(order)
     db.session.commit()
 
-    send_email(
-        current_user.email,
-        subject="Заказ успешно оформлен",
-        content=str(order)
-    )
+    #send_email(
+    #    current_user.email,
+    #    subject="Заказ успешно оформлен",
+    #    content=str(order)
+    #)
+
+    return json_response(True)
+
+
+@app.route('/shop/pay_order/<int:order_id>')
+@json_login_required
+def route_pay_order(order_id):
+    order = Order.query.get(order_id)
+
+    if not order:
+        return json_response(False, error='ORDER_NOT_FOUND')
+    elif order.made_by != current_user:
+        return json_response(False, error='NO_AUTHORITY')
+    elif order.status != 'BOOKED':
+        return json_response(False, error='ORDER_IS_NOT_BOOKED')
+    
+    to_pay = order.get_price(raw=False)
+
+    if current_user.balance < to_pay:
+        return json_response(False, error='INSUFFICIENT_BALANCE')
+
+    current_user.balance -= to_pay
+    order.status = 'PAID'
+
+    db.session.commit()
 
     return json_response(True)
 
@@ -665,10 +795,17 @@ def route_get_item(type, id):
     return json_response(False, error="NOT_FOUND") if item is None else json_response(True, item=item.to_dict())
 
 
-@app.route('/shop/get_orders')
-def route_get_orders():
+@app.route('/shop/all_orders')
+@admins_only
+def route_all_orders():
     orders = Order.query.order_by(Order.id.desc()).all()
+    return json_response(True, orders=[o.to_dict() for o in orders])
 
+
+@app.route('/shop/my_orders')
+@json_login_required
+def route_my_orders():
+    orders = Order.query.filter_by(made_by_id=current_user.id).order_by(Order.id.desc()).all()
     return json_response(True, orders=[o.to_dict() for o in orders])
 
 
@@ -711,5 +848,26 @@ def route_ship_order(id):
 
     return json_response(True)
 
+
+@app.route('/shop/my_coupons')
+@json_login_required
+def route_my_coupons():
+    return json_response(True, coupons=[
+        coupon.to_dict() for coupon in Coupon.query.filter_by(owner_id=current_user.id).order_by(Coupon.expire_date.asc()).all()
+        if not coupon.is_used() and not coupon.is_expired()
+    ])
+
+@app.route('/shop/gimme_coupon/<float:absolute_discount>/<float:relative_discount>/<int:days>')
+@json_login_required
+def route_gimme_coupon(absolute_discount, relative_discount, days):
+    coupon = Coupon(absolute_discount=None if not absolute_discount else absolute_discount,
+                    relative_discount=None if not relative_discount else relative_discount,
+                    days=None if not days else days,
+                    owner_id=current_user.id)
+    
+    db.session.add(coupon)
+    db.session.commit()
+
+    return json_response(True)
 
 

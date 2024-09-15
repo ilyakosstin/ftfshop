@@ -69,7 +69,7 @@ export const SelectInput = ({name, label, options, emptyLabel, disableEmpty, onC
     )
 }
 
-export const RadioGroupInput = ({name, label, options}) => {
+export const RadioGroupInput = ({name, label, options, onChange}) => {
     const { control } = useFormContext()
     const {field} = useController({
         name, control
@@ -79,6 +79,11 @@ export const RadioGroupInput = ({name, label, options}) => {
         <InputWrapper name={name} label={label}>
             <RadioGroup
                 {...field}
+                onChange={(e) => {
+                    if(onChange)
+                        onChange(e.target.value)
+                    field.onChange(e)
+                }}
             >
                 {options.map((op, i) => (
                     <FormControlLabel key={i} value={op.value} control={<Radio />} label={op.label} />

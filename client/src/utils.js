@@ -1,8 +1,9 @@
 import {createContext} from 'react'
 
 export const ftfContext = createContext({})
-export const BACKEND = 'https://ftfshop.ru'//'http://localhost/'////// //
-
+const dev = 0
+export const BACKEND = dev? 'http://localhost' : 'https://ftfshop.ru'
+export const BOOK_PAY_PER_DAY = 1 // percents
 
 export const itemRarityTypes = {
     'COMMON': {singular: 'Ширпотреб', plural: 'Ширпотребы', color: '#1c8500'},
@@ -125,15 +126,19 @@ export function thisYear(dt) {
     return dt.getFullYear() == (new Date).getFullYear()
 }
 
+export function getLocalizedDateLabel(date) {
+    return date.toLocaleString('ru', { month: 'long', day: 'numeric'})
+        + (thisYear(date)? '' : ' ' + date.getFullYear())
+}
+
 
 export function getLocalizedDateTimeLabel(datetime, includeTime=true) {
-    let time = includeTime && thisYear(datetime)?
-        ' в ' + formatTime(datetime) : '';
-    
-    let date = datetime.toLocaleString('ru', { month: 'long', day: 'numeric'})
-        + (thisYear(datetime)? '' : ' ' + datetime.getFullYear())
+    const date = getLocalizedDateLabel(datetime)
 
-    return date + time
+    if (includeTime)
+        return date + ' в ' + formatTime(datetime)
+
+    return date
 }
 
 export function backURL(path) {
@@ -237,8 +242,10 @@ export function simpleSearch(query, arr) {
         .filter(idx => idx !== null)
 }
 
-export function roubleLabel(x, asFloat) {
-    return asFloat? x.toFixed(2) + '₽' : x + '₽'
+export function roubleLabel(x) {
+    if (x == Math.round(x))
+        return x + '₽'
+    return x.toFixed(2) + '₽'
 }
 
 export function getFTFComboItemCount(item) {
@@ -259,6 +266,34 @@ export function areSameItems(i1, i2) {
 
 
 export function getItemIdentifier(item) {
-    return item.shop_type + item.id
+    return item.shop_type + '_' + item.id
+}
+
+export function roundFloat(fl, places=1) {
+    return Math.round(fl * Math.pow(10, places)) / Math.pow(10, places)
+}
+
+export function applyCoupon(price, coupon) {
+    if (!coupon)
+        return price
+
+    if (coupon.absolute_discount)
+        return roundFloat(Math.max(0, price - coupon.absolute_discount), 2)
+    else if(coupon.relative_discount)
+        return roundFloat(Math.max(0, price * (100 - coupon.relative_discount) / 100), 2)
+
+    return price
+}
+
+export function couponDiscountLabel(coupon) {
+    if(coupon.absolute_discount)
+        return `Скидка ${roubleLabel(coupon.absolute_discount)}`
+    else if(coupon.relative_discount)
+        return `Скидка ${coupon.relative_discount}%`
+    return 'Скидка ???'
+}
+
+export function getBookPrice(orderPrice, bookDays) {
+    return roundFloat(orderPrice * bookDays * BOOK_PAY_PER_DAY / 100, 2)
 }
 

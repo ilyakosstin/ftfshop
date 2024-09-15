@@ -24,6 +24,7 @@ import Home from './Pages/Home'
 import ShoppingCartPage from './Pages/ShoppingCart'
 import Deposit from './Pages/Deposit'
 import MyOrders from './Pages/MyOrders'
+import MyCoupons from './Pages/MyCoupons'
 
 import LogoutIcon from '@mui/icons-material/Logout';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
@@ -72,12 +73,11 @@ export default function App() {
         >
             <div className="w-full max-w-[900px] h-dvh mx-auto flex flex-col gap-2">
                 <div className="flex gap-2 p-2">
-                    <a href="/" className="font-semibold hover:underline text-2xl">ftfShop</a>
+                    <a href="/" className="font-semibold hover:underline text-2xl">FTFShop</a>
 
                     <nav className="w-full gap-3 justify-center hidden sm:flex">
                         {currentUser && currentUser.id > 0 && currentUser.is_admin && <Button href="/panel"><span className="text-gray-800">Панель админа</span></Button>}
                         <Button href="/my_orders"><span className="text-gray-800">Мои заказы</span></Button>
-                        <Button href="#"><span className="text-gray-800">Настройки</span></Button>
                     </nav>
 
                     <div className="gap-0 items-center hidden sm:flex">
@@ -123,6 +123,7 @@ export default function App() {
                             <Route path="/shopping_cart" element={<ShoppingCartPage/>}/>
                             <Route path="/deposit" element={<Deposit/>}/>
                             <Route path="/my_orders" element={<MyOrders/>}/>
+                            <Route path="/my_coupons" element={<MyCoupons/>}/>
                         </Routes>
                     </Router>
                 </div>
@@ -171,6 +172,13 @@ export default function App() {
 
                         {currentUser && currentUser.id > 0 && (
                             <>
+                                <ListItem>
+                                    <ListItemButton href="/shopping_cart">
+                                        <ListItemText>
+                                            Корзина
+                                        </ListItemText>
+                                    </ListItemButton>
+                                </ListItem>
                                 <ListItem>
                                     <ListItemButton href="/my_orders">
                                         <ListItemText>

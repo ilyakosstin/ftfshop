@@ -1,11 +1,13 @@
 import {  Button, IconButton, Link, Alert, AlertTitle } from "@mui/material";
-import { RawCounter } from "../Components/Form/Input";
+import { RawCounter, RadioGroupInput, Counter, InputWrapper, SelectInput} from "../Components/Form/Input";
 import { FTFItemIcon } from "../Components/FTF/FTFGridItem";
-import { useContext, useState, useEffect } from "react";
-import { ftfContext, quickFetchPostJSON, getItemIdentifier } from "../utils";
+import { useContext, useState, useEffect, useRef } from "react";
+import { ftfContext, quickFetchPostJSON, getItemIdentifier, quickFetch, getLocalizedDateLabel, getBookPrice, roundFloat, BOOK_PAY_PER_DAY, applyCoupon} from "../utils";
 import { roubleLabel } from "../utils";
 import Page from "../Components/Page";
-import Form from "../Components/Form/Form";
+import Form, {FormAlert} from "../Components/Form/Form";
+import Coupon, {CrossedBookPrice, CrossedBuyPrice, CrossedPrice, CrossedTotalPrice} from "../Components/Coupon";
+import { useFormContext, useController } from "react-hook-form";
 
 
 function getCartItemErrorLabel(itemType, error) {
@@ -25,7 +27,6 @@ function getCartItemErrorLabel(itemType, error) {
     }
     return 'Неизвестная ошибка!'
 }
-
 
 function ShoppingCartItem({item, count, errors}) {
     const {inspectItem, shoppingCart} = useContext(ftfContext)
@@ -78,23 +79,83 @@ function ShoppingCartItems({errors}) {
             {shoppingCart.items.length == 0 && <span className="text-lg">Пусто.</span>}
         </ul>
     )
+}
+
+function CouponRadioPicker({ name, label, coupons, onChange }) {
+    const { control } = useFormContext()
+    const {field} = useController({
+        name, control,
+        defaultValue: null
+    })
+
+    const handleChange = (newValue) => {
+        if(onChange)
+            onChange(newValue)
+        field.onChange(newValue)
+    }
+
+    return (
+        <InputWrapper name={name} label={label}>
+            <div>
+                <ul className="flex flex-col gap-2 w-full max-h-[350px] overflow-y-auto">
+                    {coupons.map((coupon, i) => (
+                        <li key={i} className="w-full">
+                            <Coupon
+                                coupon={coupon}
+                                checked={field.value == coupon.id}
+                                onClick={() => handleChange(coupon.id)}
+                            />
+                        </li>
+                    ))}
+                </ul>
+
+                {field.value && (
+                    <div>
+                        <Link component="button" onClick={() => handleChange(null)}>Отменить выбор</Link>
+                    </div>
+                )}
+            </div>
+
+
+        </InputWrapper>
+    )
 
 }
 
 
-export default function ShoppingCart({}) {
-    const {shoppingCart} = useContext(ftfContext)
-    const [orderResult, setOrderResult] = useState(null)
 
-    const handleOrder = () => {
+export default function ShoppingCart({}) {
+    const {shoppingCart, updateUserData} = useContext(ftfContext)
+    const [orderResult, setOrderResult] = useState(null)
+    const [payFormOpen, setPayFormOpen] = useState(false)
+    const [coupons, setCoupons] = useState(null)
+
+    const [orderType, setOrderType] = useState('BUY')
+    const [couponId, setCouponId] = useState(null)
+    const [bookDays, setBookDays] = useState(7)
+
+    useEffect(() => {
+        if(!payFormOpen)
+            return
+
+        quickFetch('/shop/my_coupons')
+        .then(r => {
+            if(r.success)
+                setCoupons(r.coupons)
+        })
+        
+    }, [payFormOpen])
+
+
+    const handleOrder = (data) => {
         const toSend = {
             items: shoppingCart.items.map(cartItem => {
                 return {
-                    type: cartItem.item.shop_type,
-                    id: cartItem.item.id,
+                    item_identifier: getItemIdentifier(cartItem.item),
                     count: cartItem.count
                 }
-            })
+            }),
+            ...data
         }
 
         return quickFetchPostJSON('/shop/order', toSend)
@@ -119,45 +180,174 @@ export default function ShoppingCart({}) {
             }
             else if(r.error == 'EMPTY_ORDER')
                 return {muiAlert: 'error', title: 'Ошибка!', value: 'Заказ пуст!'}
+            else if(r.error == 'INVALID_COUPON')
+                return {muiAlert: 'error', title: 'Ошибка!', value: 'Невозможно выбрать этот купон!'}  
             else if(!r.success)
                 return {muiAlert: 'error', title: 'Ошибка!', value: 'Неизвестная ошибка!'}
 
             shoppingCart.clear()
+            updateUserData()
 
             return {
                 muiAlert:'success',
-                title:'Успех!',
                 disableSubmit: true,
-                value: (
-                    <>
-                        <p>Заказ успешно оформлен. Вам на электронную почту
-                        должно прийти письмо с чеком.</p>
-                        <Link href="#">Перейти к Вашим заказам</Link>
-                    </>
-                )
+                value: 'Успех!'
             }
         })
         .catch(() => setOrderResult({error: 'CATCH'}))
     }
 
+    const appliedCoupon = coupons? coupons.find(c => c.id === couponId) : null
+
+    if (orderResult && orderResult.success) {
+        return (
+            <Page title="Корзина">
+                <FormAlert result={{
+                    muiAlert:'success',
+                    title: 'Успех!',
+                    value: (<>
+                        <p>Вы успешно сделали разместили свой заказ. На адрес Вашей электронной почты придёт чек.</p>
+                        <Link href="/my_orders">Ваши заказы</Link>
+                    </>)
+                }}/>
+            </Page>
+        )
+    }
+
     return (
         <Page title="Корзина">
-            {(!orderResult || !orderResult.success) && !shoppingCart.isLoading && (
+            {!shoppingCart.isLoading && (
                 <>
                     <ShoppingCartItems 
                         errors={orderResult && orderResult.item_errors? orderResult.item_errors : []}
                     />
-                    {shoppingCart.items.length > 0 && (
-                        <p className="text-xl mt-3">Общая сумма заказа: <span className="font-semibold text-2xl">{roubleLabel(shoppingCart.getPrice())}</span></p>
+                    {!payFormOpen && (
+                        <p className="text-xl mt-3">
+                            <CrossedBuyPrice
+                                orderPrice={shoppingCart.getPrice()}
+                            />
+                        </p>
                     )}
                 </>
             )}
 
             {shoppingCart.isLoading && <span>Загрузка...</span>}
-            <Form
-                submitButtonLabel="Оформить заказ"
-                onSubmit={handleOrder}
-            ></Form>
+
+            {shoppingCart.items.length > 0 && (
+            <div className="mt-4">
+                {!payFormOpen && (
+                    <Button
+                        variant="contained"
+                        onClick={() => setPayFormOpen(true)}
+                    >
+                        Перейти к оплате
+                    </Button>
+                )}
+                {payFormOpen && (
+                    <Form
+                        submitButtonLabel="Оплатить"
+                        onSubmit={handleOrder}
+                        defaultValues={{
+                            'order_type': orderType,
+                            'book_days': 7
+                        }}
+                    >
+                        <RadioGroupInput
+                            name="order_type"
+                            options={[
+                                {value: 'BUY', label: 'Оплатить заказ сейчас'},
+                                {value: 'BOOK', label: 'Забронировать все товары в заказе'}
+                            ]}
+                            onChange={setOrderType}
+                        />
+
+                        {orderType == 'BOOK' && (
+                            <>
+                                {/*<Counter 
+                                    name="book_days"
+                                    label="Длительность бронирования в днях"
+                                    minValue={1}
+                                    maxValue={30}
+                                    onChange={setBookDays}
+                                />*/}
+                                <div>
+
+                                <SelectInput
+                                    name="book_days"
+                                    label="Длительность бронирования"
+                                    options={[
+                                        {label: 'Неделя', value: 7},
+                                        {label: 'Две недели', value: 14},
+                                        {label: 'Месяц', value: 30}
+                                    ]}
+                                    disableEmpty={true}
+                                    onChange={setBookDays}
+                                />
+
+                                </div>
+
+                                <p>
+                                    Бронь будет действовать до <b>{getLocalizedDateLabel(new Date(new Date().getTime() + bookDays * 24 * 60 * 60 * 1000))}</b>
+                                </p>
+                                <p className="max-w-[450px]">
+                                    Можно забронировать все товары в заказе на указанное количество дней.
+                                    Каждый день бронирования стоит <b>{roundFloat(BOOK_PAY_PER_DAY, 2)}%</b> от стоимости заказа после применения купона.
+                                </p>
+
+                            </>
+                        )}
+
+                        {coupons !== null && coupons.length > 0 && (
+                            <CouponRadioPicker
+                                coupons={coupons}
+                                label="Выберите купон"
+                                name="coupon_id"
+                                onChange={setCouponId}
+                            />
+                        )}
+
+                        <div>
+                            <p className="text-2xl">
+                                {orderType == 'BUY' && (
+                                    <CrossedBuyPrice
+                                        coupon={appliedCoupon}
+                                        orderPrice={shoppingCart.getPrice()}
+                                    />
+                                )}
+                                {orderType == 'BOOK' && (
+                                    <CrossedTotalPrice
+                                        coupon={appliedCoupon}
+                                        orderPrice={shoppingCart.getPrice()}
+                                        bookDays={bookDays}
+                                    />
+                                )}
+                            </p>
+
+                            {orderType == 'BOOK' && (
+                                <p>
+                                    <CrossedBuyPrice
+                                        coupon={appliedCoupon}
+                                        orderPrice={shoppingCart.getPrice()}
+                                    />
+                                </p>
+                            )}
+                            
+                            {orderType == 'BOOK' && (
+                                <p>
+                                    <CrossedBookPrice 
+                                        coupon={appliedCoupon}
+                                        orderPrice={shoppingCart.getPrice()}
+                                        bookDays={bookDays}
+                                    />
+                                </p>
+                            )}
+                        </div>
+                        
+                        
+                    </Form>
+                )}
+            </div>
+            )}
 
         </Page>
     )
