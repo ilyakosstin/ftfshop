@@ -1,10 +1,10 @@
-from ftfshop import db, bcrypt, app, login_manager, json_response
+from ftfshop import db, bcrypt, app, login_manager, json_response, json_login_required, admins_only
 from flask import request, abort
 import datetime
 from flask_login import login_user, UserMixin, current_user, login_required, logout_user, AnonymousUserMixin
 from ftfshop.fs import save_file
 from sqlalchemy.orm import backref
-from ftfshop.auth import is_admin, json_login_required, admins_only
+from ftfshop.auth import is_admin, User
 from ftfshop.utils import format_datetime_locale, build_multiline, n_items_label, pad_every_line, now_utc
 from ftfshop.email import send_email
 import math
@@ -795,10 +795,16 @@ def route_get_item(type, id):
     return json_response(False, error="NOT_FOUND") if item is None else json_response(True, item=item.to_dict())
 
 
-@app.route('/shop/all_orders')
+@app.route('/shop/orders')
 @admins_only
-def route_all_orders():
-    orders = Order.query.order_by(Order.id.desc()).all()
+def route_orders():
+    user_id = request.args.get('user_id')
+
+    if user_id is not None:
+        orders = Order.query.filter_by(made_by_id=user_id).order_by(Order.id.desc()).all()
+    else:
+        orders = Order.query.order_by(Order.id.desc()).all()
+
     return json_response(True, orders=[o.to_dict() for o in orders])
 
 
@@ -854,8 +860,22 @@ def route_ship_order(id):
 def route_my_coupons():
     return json_response(True, coupons=[
         coupon.to_dict() for coupon in Coupon.query.filter_by(owner_id=current_user.id).order_by(Coupon.expire_date.asc()).all()
-        if not coupon.is_used() and not coupon.is_expired()
+        if coupon.is_valid_to_use(current_user)
     ])
+
+
+@app.route('/shop/user_coupons/<string:roblox_id>')
+@admins_only
+def route_user_coupons(roblox_id):
+    user = User.query.filter_by(roblox_id=roblox_id).first()
+
+    if user is None:
+        return json_response(False, error='USER_NOT_FOUND')
+    
+    coupons = Coupon.query.filter_by(owner_id=user.id).order_by(Coupon.expire_date.asc()).all()
+
+    return json_response(True, coupons=[c.to_dict() for c in coupons if c.is_valid_to_use(user)])
+
 
 @app.route('/shop/gimme_coupon/<float:absolute_discount>/<float:relative_discount>/<int:days>')
 @json_login_required
@@ -865,6 +885,34 @@ def route_gimme_coupon(absolute_discount, relative_discount, days):
                     days=None if not days else days,
                     owner_id=current_user.id)
     
+    db.session.add(coupon)
+    db.session.commit()
+
+    return json_response(True)
+
+
+@app.route('/shop/give_coupon', methods=['POST'])
+@admins_only
+def route_give_coupon():
+    roblox_id = request.json.get('roblox_id')
+    discount_type = request.json.get('discount_type', 'ABSOLUTE')
+    discount_value = request.json.get('discount_value', 0)
+    days = request.json.get('days', 1)
+
+    user = User.query.filter_by(roblox_id=roblox_id).first()
+
+    if user is None:
+        return json_response(False, error='USER_NOT_FOUND')
+    
+    coupon = None
+
+    if discount_type == 'RELATIVE' and int(discount_value) == discount_value and 1 <= discount_value <= 100:
+        coupon = Coupon(days=days, owner_id=user.id, relative_discount=discount_value)
+    elif discount_type == 'ABSOLUTE' and discount_value >= 0:
+        coupon = Coupon(days=days, owner_id=user.id, absolute_discount=round(discount_value, 2))
+    else:
+        return json_response(False, error='INVALID_DATA')
+
     db.session.add(coupon)
     db.session.commit()
 

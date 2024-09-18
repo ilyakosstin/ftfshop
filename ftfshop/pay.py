@@ -1,5 +1,7 @@
-from ftfshop import db, bcrypt, app, login_manager, json_response
+from ftfshop import db, bcrypt, app, login_manager, json_response, json_login_required, admins_only
 from flask_login import current_user, login_required
+from flask import request
+from ftfshop.auth import User
 import json
 import config
 from yoomoney import Client, Quickpay
@@ -112,4 +114,24 @@ def route_gimme(amount):
     current_user.balance += amount
     db.session.commit()
     return json_response(True)
+
+
+@app.route('/pay/give_money', methods=['POST'])
+@admins_only
+def route_give_money():
+    roblox_id = request.json.get('roblox_id')
+    amount = round(request.json.get('amount', 0), 2)
+
+    user = User.query.filter_by(roblox_id=roblox_id).first()
+
+    if user is None:
+        return json_response(False, error='USER_NOT_FOUND')
+    elif amount <= 0 or amount > 10e+6:
+        return json_response(False, error='INVALID_DATA')
+    
+    user.balance += amount
+    db.session.commit()
+    
+    return json_response(True)
+
 

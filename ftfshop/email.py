@@ -1,11 +1,14 @@
-from ftfshop import db
+from ftfshop import db, app, json_response, admins_only
+from ftfshop.utils import now_utc
+from flask_login import current_user
+from flask import request
 from email.message import EmailMessage
 import ssl
 import smtplib
 import uuid
 import json
 import config
-from ftfshop.utils import now_utc
+
 
 
 def send_email(to_email, subject='', content=''):
@@ -79,3 +82,16 @@ class EmailConfirmationManager:
 
 
 email_confirmation_manager = EmailConfirmationManager()
+
+
+@app.route('/email/send', methods=['POST'])
+@admins_only
+def route_send():
+    email = request.json.get('email')
+    body = request.json.get('body', '')
+    subject = request.json.get('subject', '')
+
+    send_email(email, subject, body)
+
+    return json_response(True)
+

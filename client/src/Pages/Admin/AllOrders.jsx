@@ -4,26 +4,14 @@ import { MUIAwaitButton } from "../../Components/Form/Form"
 import OrderList from "../../Components/OrderList"
 import { Button } from "@mui/material"
 
-function AdminOrderList({}) {
+export function AdminOrderList({userId}) {
 
     const actionsFactory = (order, reload) => {
 
         if (order.status == 'PAID') {
             return [
-                //<MUIAwaitButton
-                //    activeText="Доставить"
-                //    activeProps={{variant:'contained'}}
-                //    onClick={() => {
-                //        return quickFetch('/shop/ship_order/' + order.id)
-                //        .then(r => {
-                //            if(r.error)
-                //                throw Error()
-                //            return reload()
-                //        })
-                //        .catch(() => alert('Ошибка!'))
-                //    }}
-                ///>
-                <Button
+                <MUIAwaitButton
+                    activeText="Доставить"
                     variant="contained"
                     onClick={() => {
                         return quickFetch('/shop/ship_order/' + order.id)
@@ -34,9 +22,7 @@ function AdminOrderList({}) {
                         })
                         .catch(() => alert('Ошибка!'))
                     }}
-                >
-                    Доставить
-                </Button>
+                />
             ]
         }
         
@@ -45,9 +31,9 @@ function AdminOrderList({}) {
 
     return (
         <OrderList
-            showUser={true}
+            showUser={userId === undefined}
             actionsFactory={actionsFactory}
-            ordersLoader={() => quickFetch('/shop/all_orders')}
+            ordersLoader={() => quickFetch('/shop/orders', {user_id: userId})}
         />
     )
 }

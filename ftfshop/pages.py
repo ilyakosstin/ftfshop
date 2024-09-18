@@ -15,6 +15,7 @@ from ftfshop.fs import send_react_app
 @app.route('/shopping_cart')
 @app.route('/deposit')
 @app.route('/my_orders')
+@app.route('/my_coupons')
 def all_render_routes(*args, **kwargs):
     return send_react_app()
 

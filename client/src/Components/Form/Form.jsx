@@ -2,19 +2,22 @@ import '../../index.css'
 import { useForm, FormProvider } from 'react-hook-form'
 import {useRef, useState} from 'react'
 import { Link, Button, Alert, AlertTitle } from '@mui/material'
+import { prepareFormResult } from '../../utils'
 
 export function FormAlert({result}) {
+    result = prepareFormResult(result)
+
     if(!result)
         return <></>
     
-    else if(!result.muiAlert)
-        return <span className="block">{result.value}</span>
+    else if(!result.alert.muiType)
+        return <span className="block">{result.alert.value}</span>
     
-    else if(result.muiAlert) {
+    else if(result.alert.muiType) {
         return (
-            <Alert severity={result.muiAlert} color={result.muiAlert} variant='standard'>
-                {result.title && <AlertTitle>{result.title}</AlertTitle>}
-                {result.value}
+            <Alert severity={result.alert.muiType} color={result.alert.muiType} variant='standard'>
+                {result.alert.title && <AlertTitle>{result.alert.title}</AlertTitle>}
+                {result.alert.value}
             </Alert>
         )
     }
@@ -22,36 +25,26 @@ export function FormAlert({result}) {
     return <></>
 }
 
-export function AwaitButton({activeButton, awaitingButton, originalOnClick, onClickRef}) {
-    const [isAwaiting, setAwaiting] = useState(false)
+export function MUIAwaitButton({onClick, activeText, awaitText, ...props}) {
+    const [isAwait, setAwait] = useState(false)
 
-    onClickRef.current = () => {
-        setAwaiting(true)
-        Promise.resolve(originalOnClick())
+    const handleClick = () => {
+        setAwait(true)
+        Promise.resolve(onClick())
         .catch(() => {})
         .then(() => {
-            setAwaiting(false)
+            setAwait(false)
         })
     }
 
-    if (isAwaiting)
-        return awaitingButton
-
-    return activeButton
-}
-
-export function MUIAwaitButton({onClick, activeText, activeProps, awaitingText, awaitingProps}) {
-    const onClickRef = useRef(() => {})
-    const active = <Button {...activeProps} onClick={onClickRef.current}>{activeText}</Button>
-    const awaiting = <Button {...activeProps} {...awaitingProps} disabled>{awaitingText ?? activeText}</Button>
-
     return (
-        <AwaitButton
-            activeButton={active}
-            awaitingButton={awaiting}
-            originalOnClick={onClick}
-            onClickRef={onClickRef}
-        />
+        <Button
+            {...props}
+            disabled={isAwait}
+            onClick={handleClick}
+        >
+            {isAwait? awaitText ?? activeText : activeText}
+        </Button>
     )
 }
 
@@ -94,9 +87,10 @@ export default function Form({onSubmit, children, submitButtonLabel,
         if (isSubmitEnabled) {
             buttons.unshift(
                 <MUIAwaitButton
-                    activeProps={{type: 'submit', variant: 'contained'}}
+                    type="submit"
+                    variant="contained"
                     activeText={submitButtonLabel ?? 'Отправить'}
-                    awaitingText='Подождите...'
+                    awaitText='Подождите...'
                     onClick={handledSubmit}
                 />
             )

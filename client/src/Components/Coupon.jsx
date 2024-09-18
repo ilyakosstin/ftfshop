@@ -44,6 +44,20 @@ export function CrossedTotalPrice({orderPrice, coupon, bookDays}) {
 }
 
 
+export function CouponList({coupons}) {
+    return (
+        <ul className="flex flex-col gap-2 w-full">
+            {coupons.map((c, i) => (
+                <li key={i} className="w-full">
+                    <Coupon 
+                        coupon={c}
+                    />
+                </li>
+            ))}
+        </ul>
+    )
+}
+
 export default function Coupon({ coupon, checked, onClick}) {
 
     return (

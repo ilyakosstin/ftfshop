@@ -94,12 +94,10 @@ export default function Register() {
 
     const checkRobloxIdRegistered = (v) => {
         if(!v) return true
-        return quickFetch('/auth/user/' + v)
+        return quickFetch('/auth/is_roblox_id_registered/' + v)
         .then(r => {
-            if(r.error == 'USER_NOT_FOUND')
+            if(!r.is_registered)
                 return 'Этот Roblox аккаунт не зарегистрирован на площадке!'
-            else if(r.error)
-                throw Error()
             return true
         })
         .catch(() => 'Не удалось проверить наличие профиля на площадке!')

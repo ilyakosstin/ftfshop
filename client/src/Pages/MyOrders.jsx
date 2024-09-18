@@ -12,27 +12,10 @@ export default function MyOrders() {
         
         if (order.status == 'BOOKED') {
             return [
-                //<Button variant="outlined">Продлить</Button>,
-                //<MUIAwaitButton
-                //    activeText="Оплатить"
-                //    activeProps={{variant:'contained'}}
-                //    onClick={() => {
-                //        return quickFetch('/shop/pay_order/' + order.id)
-                //        .then(r => {
-                //            if (r.error == 'INSUFFICIENT_BALANCE') {
-                //                alert('Недостаточно средств!')
-                //                return
-                //            }
-                //            else if(r.error)
-                //                throw Error()
-                //            updateUserData()
-                //            reload()
-                //        })
-                //        .catch(() => alert('Ошибка!'))
-                //    }}
-                ///>
-                <Button 
+                <Button variant="outlined">Продлить</Button>,
+                <MUIAwaitButton
                     variant="contained"
+                    activeText="Оплатить"
                     onClick={() => {
                         return quickFetch('/shop/pay_order/' + order.id)
                         .then(r => {
@@ -47,9 +30,7 @@ export default function MyOrders() {
                         })
                         .catch(() => alert('Ошибка!'))
                     }}
-                >
-                    Оплатить
-                </Button>
+                />
             ]
         }
 

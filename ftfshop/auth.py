@@ -1,11 +1,10 @@
-from ftfshop import login_manager, db, app, bcrypt, json_response, path_address
+from ftfshop import login_manager, db, app, bcrypt, json_response, path_address, json_login_required, admins_only
 from flask import request
 import config
 import datetime
 from flask_login import login_user, UserMixin, current_user, login_required, logout_user, AnonymousUserMixin
 import re
 from ftfshop.email import email_confirmation_manager
-from functools import wraps
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -15,24 +14,6 @@ def load_user(user_id):
 
 class AnonymousUser(AnonymousUserMixin):
     id = None
-
-
-def json_login_required(func):
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        if current_user.id is None:
-            return json_response(False, error='NOT_AUTHORIZED')
-        return func(*args, **kwargs)
-    return wrapper
-
-
-def admins_only(func):
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        if current_user.id is None or not current_user.is_admin:
-            return json_response(False, error='NO_PERMISSION')
-        return func(*args, **kwargs)
-    return wrapper
 
 
 login_manager.anonymous_user = AnonymousUser
@@ -138,7 +119,15 @@ def route_is_roblox_id_available(roblox_id):
     return json_response(None, is_available=is_roblox_id_available_for(roblox_id, current_user))
 
 
+@app.route('/auth/is_roblox_id_registered/<string:roblox_id>')
+def route_is_roblox_id_registered(roblox_id):
+    user = User.query.filter_by(roblox_id=roblox_id).first()
+
+    return json_response(True, is_registered=user is not None)
+
+
 @app.route('/auth/user/<string:roblox_id>')
+@admins_only
 def route_user(roblox_id):
     user = User.query.filter_by(roblox_id=roblox_id).first()
     

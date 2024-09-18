@@ -174,6 +174,7 @@ export function nItemsLabel(n, a, b, c, hideOne) {
     return n + ' ' + form
 }
 
+// hall of fame function
 export function quickFetch(url, params) {
     if (params)
         url = url + '?' + Object.keys(params).filter(k => params[k] !== undefined).map(k => `${k}=${params[k]}`).join('&')
@@ -295,5 +296,47 @@ export function couponDiscountLabel(coupon) {
 
 export function getBookPrice(orderPrice, bookDays) {
     return roundFloat(orderPrice * bookDays * BOOK_PAY_PER_DAY / 100, 2)
+}
+
+
+export function prepareFormResult(r) {
+    if (!r)
+        return null
+
+    let alert = r.alert ?? {}
+
+    if (r.value) {
+        alert.value = r.value
+    }
+
+    if (r.muiAlert) {
+        alert.muiType = r.muiAlert
+    }
+    else if (r.muiError) {
+        alert.muiType = 'error'
+        alert.value = r.muiError
+    }
+    else if(r.muiInfo) {
+        alert.muiType = 'info'
+        alert.value = r.muiInfo
+    }
+    else if(r.muiSuccess) {
+        alert.muiType = 'success'
+        alert.value = r.muiSuccess
+    }
+
+
+    if (r.alertTitle === true)
+        alert.title = r.muiError? 'Ошибка!' : r.muiSuccess? 'Успех!' : null
+    else if (r.alertTitle)
+        alert.title = r.alertTitle
+    else if(r.title)
+        alert.title = r.title
+    
+
+    return {
+        ...r,
+        alert
+    }
 }
 
