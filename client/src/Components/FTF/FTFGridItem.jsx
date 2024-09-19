@@ -177,8 +177,8 @@ export default function FTFGridItem({item, onClick}) {
 
                 {item.shop_type == 'FTF_COMBO' && (
                     <>
-                        <span>{nItemsLabel(item.items.reduce((a, b) => a + b.count, 0), 'предмет', 'предмета', 'предметов')}</span>
-                        <span className="underline">Экономия {roubleLabel(item.items.reduce((a, b) => a + b.count * b.item.price, 0) - item.price)}</span>
+                        <span>{nItemsLabel(item.num_items, 'предмет', 'предмета', 'предметов')}</span>
+                        <span className="underline">Экономия {roubleLabel(item.saving)}</span>
                     </>
                 )}
 

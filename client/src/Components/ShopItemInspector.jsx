@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogActions, Button } from "@mui/material";
 import { FTFRarityLabel, FTFThemeLabel, FTFItemIcon, FTFGridItemWrapper, FTFCompactGridItem } from "./FTF/FTFGridItem";
 import { useState, useEffect, useContext } from "react";
-import { ftfContext, roubleLabel, simpleSearch, nItemsLabel, getFTFComboItemCount, getFTFComboProfit, getFTFComboSumPrice} from "../utils";
+import { ftfContext, roubleLabel, quickFetch, nItemsLabel, getFTFComboItemCount, getFTFComboProfit, getFTFComboSumPrice} from "../utils";
 import { RawCounter } from "./Form/Input";
 import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart';
 import ClearIcon from '@mui/icons-material/Clear';
@@ -35,19 +35,42 @@ function FTFSetInspectorProfile({item}) {
 
 function FTFComboInspectorProfile({item}) {
     const {inspectItem, inspectData} = useContext(ftfContext)
+    const [data, setData] = useState(null)
+
+    useEffect(() => {
+        setData(null)
+
+        quickFetch('/shop/ftf_combo/' + item.id)
+        .then(r => {
+            if(r.error)
+                throw Error()
+            setData(r.ftf_combo)
+        })
+        .catch(() => {
+            setData({
+                error: 'CATCH'
+            })
+        })
+
+    }, [item])
+
+    if (!data)
+        return <div className="max-w-full w-[800px]">Загрузка набора...</div>
+    else if (data && data.error)
+        return <div className="max-w-full w-[800px]">Возникла ошибка при загрузке набора.</div>
 
     return (
         <div className="grid grid-cols-[1fr_auto] max-w-full w-[800px]">
-            <span className="text-2xl font-semibold col-span-2">{item.name}</span>
-            <span>{nItemsLabel(getFTFComboItemCount(item), 'предмет', 'предмета', 'предметов')}</span>
-            <span className="text-2xl font-semibold row-span-4 self-end">{roubleLabel(item.price)}</span>
-            <span>Цена по отдельности: <span className="font-semibold">{roubleLabel(getFTFComboSumPrice(item))}</span></span>
-            <span>Экономия: <span className="font-semibold">{roubleLabel(getFTFComboProfit(item))}</span></span>
-            <span>{item.num_available} в наличии</span>
+            <span className="text-2xl font-semibold col-span-2">{data.name}</span>
+            <span>{nItemsLabel(getFTFComboItemCount(data), 'предмет', 'предмета', 'предметов')}</span>
+            <span className="text-2xl font-semibold row-span-4 self-end">{roubleLabel(data.price)}</span>
+            <span>Цена по отдельности: <span className="font-semibold">{roubleLabel(getFTFComboSumPrice(data))}</span></span>
+            <span>Экономия: <span className="font-semibold">{roubleLabel(getFTFComboProfit(data))}</span></span>
+            <span>{data.num_available} в наличии</span>
 
             <div className="w-full col-span-2 grid max-h-[400px] overflow-y-auto p-2" style={{gridTemplateColumns:'repeat(auto-fill, minmax(150px, 1fr))'}}>
-                {item.items.map((item, i) => (
-                    <FTFCompactGridItem key={i} item={item.item} count={item.count} onClick={() => inspectItem(item.item, {previous: inspectData })}/>
+                {data.items.map((item_, i) => (
+                    <FTFCompactGridItem key={i} item={item_.item} count={item_.count} onClick={() => inspectItem(item_.item, {previous: inspectData })}/>
                 ))}
             </div>
         </div>

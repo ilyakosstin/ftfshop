@@ -5,7 +5,7 @@ max_accounts_per_email = 10
 secret_key = 'HEYY'
 host = '0.0.0.0'
 book_pay_per_day = 1
-items_pagination_size = 20
+items_pagination_size = 16
 
 dev = False
 

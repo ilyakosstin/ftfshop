@@ -40,19 +40,26 @@ class ftfUnit(db.Model):
     def num_available(self):
         return self.amount_stored - get_num_ordered(self)
 
-    def to_dict(self):
-        return {
+    def to_dict(self, preview=False):
+        d = {
             'id': self.id,
             'shop_type': self.SHOP_TYPE,
-            'type': self.type,
-            'name': self.name,
-            'theme': self.theme,
-            'rarity': self.rarity,
-            'price': self.price,
-            'icon_file': self.icon_file.to_dict(),
-            'num_available': self.num_available(),
-            'amount_stored': self.amount_stored
+            'icon_file': self.icon_file.to_dict()
         }
+
+        if not preview:
+            d = {
+                **d,
+                'type': self.type,
+                'name': self.name,
+                'theme': self.theme,
+                'rarity': self.rarity,
+                'price': self.price,
+                'num_available': self.num_available(),
+                'amount_stored': self.amount_stored
+            }
+
+        return d
     
     def get_price(self):
         return self.price
@@ -106,19 +113,26 @@ class ftfSet(db.Model):
     def contains_ftf_unit(self, ftf_unit):
         return self.hammer_unit == ftf_unit or self.gem_unit == ftf_unit
 
-    def to_dict(self):
-        return {
+    def to_dict(self, preview=False):
+        d = {
             'id': self.id,
             'shop_type': self.SHOP_TYPE,
             'name': self.name,
-            'theme': self.theme,
-            'rarity': self.rarity,
-            'price': self.get_price(),
-            'hammer_unit': self.hammer_unit.to_dict(),
-            'gem_unit': self.gem_unit.to_dict(),
-            'num_available': self.num_available(),
-            'amount_stored': self.amount_stored
+            'hammer_unit': self.hammer_unit.to_dict(preview=preview),
+            'gem_unit': self.gem_unit.to_dict(preview=preview),
         }
+
+        if not preview:
+            d = {
+                **d,
+                'theme': self.theme,
+                'rarity': self.rarity,
+                'price': self.get_price(),
+                'num_available': self.num_available(),
+                'amount_stored': self.amount_stored
+            }
+
+        return d
     
     def satisfies_theme(self, theme):
         return self.theme == theme
@@ -154,11 +168,14 @@ class ftfComboItem(db.Model):
     def get_item(self):
         return self.ftf_unit or self.ftf_set
 
-    def to_dict(self):
+    def to_dict(self, preview=False):
         return {
             'count': self.count,
-            'item': self.get_item().to_dict()
+            'item': self.get_item().to_dict(preview=preview)
         }
+
+    def get_price(self):
+        return self.count * self.get_item().get_price()
 
     def __str__(self):
         return str(self.get_item())
@@ -172,17 +189,28 @@ class ftfCombo(db.Model):
     price = db.Column(db.Float(2))
     items = db.relationship('ftfComboItem', secondary=ftf_combo_ftf_combo_item, cascade="all, delete")
 
-    def to_dict(self):
-        return {
+    def to_dict(self, preview=False):
+        items_to_send = self.items[:3] if preview else self.items
+
+        d = {
             'id': self.id,
             'shop_type': self.SHOP_TYPE,
             'name': self.name,
             'price': self.price,
             'items': [
-                item_wrapper.to_dict() for item_wrapper in self.items
+                item_wrapper.to_dict(preview=preview) for item_wrapper in items_to_send
             ],
             'num_available': self.num_available()
         }
+
+        if preview:
+            d = {
+                **d,
+                'saving': sum(item_wrapper.get_price() for item_wrapper in self.items) - self.price,
+                'num_items': sum(item_wrapper.count for item_wrapper in self.items)
+            }
+
+        return d
 
     def satisfies_theme(self, theme):
         return any(item.get_item().satisfies_theme(theme) for item in self.items)
@@ -482,6 +510,7 @@ def route_get_shop_items():
         'ftf_combos': [c.to_dict() for c in ftfCombo.query.all()]
     }
 
+
 @app.route('/shop/items')
 def route_items():
     page = int(request.args.get('page', 0))
@@ -516,8 +545,25 @@ def route_items():
         result.append(item)
 
     result = result[page * config.items_pagination_size:(page + 1) * config.items_pagination_size]
+    result_dict = []
 
-    return json_response(True, items=[i.to_dict() for i in result])
+    for item in result:
+        if type(item) == ftfCombo:
+            result_dict.append(item.to_dict(preview=True))
+        else:
+            result_dict.append(item.to_dict())
+
+    return json_response(True, items=result_dict)
+
+
+@app.route('/shop/ftf_combo/<int:id>')
+def route_ftf_combo(id):
+    ftf_combo = ftfCombo.query.get(id)
+
+    if not ftf_combo:
+        return json_response(False, error='NOT_FOUND')
+
+    return json_response(True, ftf_combo=ftf_combo.to_dict())
 
 
 

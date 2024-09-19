@@ -139,17 +139,33 @@ function EditFTFSet({item, handleResult, methodsRef}) {
 
 
 function EditFTFCombo({item, handleResult, methodsRef}) {
-    const [items, setItems] = useState(item.items)
+    const [items, setItems] = useState([])
+    const [error, setError] = useState(null)
+
+    const loadDefaultValues = () => {
+        return quickFetch('/shop/ftf_combo/' + item.id)
+        .then(r => {
+            if(r.error)
+                throw Error()
+            setItems(r.ftf_combo.items)
+            return {
+                name: r.ftf_combo.name,
+                price: r.ftf_combo.price,
+                items: r.ftf_combo.items
+            }
+        }).catch(() => {
+            setError(true)
+        })
+    }
 
     const handleSubmit = (data) => {
         const toSend = {
             price: data.price,
             name: data.name,
-            items: data.items.map(item => {
-                return {count: item.count, type: item.item.shop_type, id: item.item.id}
+            items: data.items.map(item_ => {
+                return {count: item_.count, type: item_.item.shop_type, id: item_.item.id}
             })
         }
-
         return handleResult(quickFetchPostJSON('/shop/edit_ftf_combo/' + item.id, toSend), false)
     }
 
@@ -161,21 +177,20 @@ function EditFTFCombo({item, handleResult, methodsRef}) {
     let totalCount = 0
     let summedPrice = 0
 
-    items.forEach(item => {
-        summedPrice += item.count * item.item.price
-        totalCount += item.count
+    items.forEach(item_ => {
+        summedPrice += item_.count * item_.item.price
+        totalCount += item_.count
     })
+
+    if (error)
+        return <>Возникла ошибка при загрузке набора.</>
 
     return (
         <Form 
             methodsRef={methodsRef}
             disableSubmitButton={true}
             onSubmit={handleSubmit}
-            defaultValues={{
-                name: item.name,
-                price: item.price,
-                items:item.items
-            }}
+            defaultValues={() => loadDefaultValues()}
             hints={[
                 {label: 'Удалить', action: handleDelete}
             ]}

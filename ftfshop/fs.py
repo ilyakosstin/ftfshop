@@ -36,11 +36,11 @@ class File(db.Model):
     def to_dict(self):
         return {
             'id': self.id,
-            'filename': self.filename,
-            'upload_datetime': self.upload_datetime,
-            'content_type': self.content_type,
-            'primitive_type': self.primitive_type,
-            'content_length': self.content_length
+            #'filename': self.filename,
+            #'upload_datetime': self.upload_datetime,
+            #'content_type': self.content_type,
+            #'primitive_type': self.primitive_type,
+            #'content_length': self.content_length
         }
 
     def delete(self):
