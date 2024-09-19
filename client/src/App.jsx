@@ -1,4 +1,4 @@
-import { useState, useEffect, useReducer, useMemo } from 'react'
+import { useState, useEffect, useReducer, useMemo, useRef } from 'react'
 import { IconButton, Link, ListItemIcon, Button, Badge, Drawer, List, ListItem, ListItemButton, ListItemText, Divider, Box} from '@mui/material'
 import { ftfContext, quickFetch, roubleLabel } from './utils'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
@@ -11,6 +11,7 @@ import { DepositAlert } from './Pages/Deposit'
 import Register from './Pages/Auth/Register'
 import Login from './Pages/Auth/Login'
 import ConfirmEmail from './Pages/Auth/ConfirmEmail'
+import ResetPassword from './Pages/Auth/ResetPassword'
 
 import AddFTFUnit from './Pages/Admin/AddFTFUnit'
 import AddFTFSet from './Pages/Admin/AddFTFSet'
@@ -25,12 +26,14 @@ import ShoppingCartPage from './Pages/ShoppingCart'
 import Deposit from './Pages/Deposit'
 import MyOrders from './Pages/MyOrders'
 import MyCoupons from './Pages/MyCoupons'
+import Support from './Pages/Support'
 
 import LogoutIcon from '@mui/icons-material/Logout';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import WalletIcon from '@mui/icons-material/Wallet';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
-
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import AutoAwesomeMotionIcon from '@mui/icons-material/AutoAwesomeMotion';
 
 export default function App() {
     const [, forceUpdate] = useReducer(x => x + 1, 0);
@@ -48,6 +51,9 @@ export default function App() {
         .then((r) => {
             if(r.error)
                 throw Error()
+            localStorage.setItem('is_admin', r.me.is_admin)
+            localStorage.setItem('balance', r.me.balance)
+            localStorage.setItem('is_authorized', true)
             setCurrentUser(r.me)
         })
         .catch(() => setCurrentUser({id:-1}))
@@ -55,7 +61,12 @@ export default function App() {
 
     const logout = () => {
         return quickFetch('/auth/logout')
-        .then(() => setCurrentUser({id:-1}))
+        .then(() => {
+            localStorage.removeItem('is_admin')
+            localStorage.removeItem('balance')
+            localStorage.setItem('is_authorized', false)
+            setCurrentUser({id:-1})
+        })
         .catch(() => {})
     }
 
@@ -71,28 +82,30 @@ export default function App() {
                 inspectData, setInspectData
             }}
         >
-            <div className="w-full max-w-[900px] h-dvh mx-auto flex flex-col gap-2">
-                <div className="flex gap-2 p-2">
+            <div className="w-full max-w-[900px] h-dvh mx-auto flex flex-col gap-1">
+                <div className="flex gap-2 px-2 py-1 items-center h-[50px]">
                     <a href="/" className="font-semibold hover:underline text-2xl">FTFShop</a>
 
                     <nav className="w-full gap-3 justify-center hidden sm:flex">
-                        {currentUser && currentUser.id > 0 && currentUser.is_admin && <Button href="/panel"><span className="text-gray-800">Панель админа</span></Button>}
+                        {(currentUser? currentUser.is_admin : localStorage.getItem('is_admin') === 'true') && <Button href="/panel"><span className="text-gray-800">Панель админа</span></Button>}
                         <Button href="/my_orders"><span className="text-gray-800">Мои заказы</span></Button>
                     </nav>
 
                     <div className="gap-0 items-center hidden sm:flex">
-                        {currentUser && currentUser.id < 0 && <Button variant="contained" href="/login">Войти</Button>}
-                        {(!currentUser || currentUser && currentUser.id >= 0) && (
+                        {(currentUser? currentUser.id < 0 : !(localStorage.getItem('is_authorized') ?? false)) && (
+                            <Button variant="contained" href="/login">Войти</Button>
+                        )}
+                        {(currentUser? currentUser.id > 0 : localStorage.getItem('is_authorized') ?? false) && (
                             <>
                                 <Button href="/deposit" endIcon={<WalletIcon  sx={{color:'gray'}}/>} size="large">
-                                    <span className="text-black">{currentUser? roubleLabel(currentUser.balance) : '.'}</span>
+                                    <span className="text-black">{roubleLabel(currentUser? currentUser.balance : parseFloat(localStorage.getItem('balance') ?? 0))}</span>
                                 </Button>
                                 <IconButton href="/shopping_cart">
                                     <Badge badgeContent={shoppingCart.items.length} color="primary">
                                         <ShoppingCartIcon/>
                                     </Badge>
                                 </IconButton>
-                                <IconButton><HelpOutlineIcon/></IconButton>
+                                <IconButton href="/support"><HelpOutlineIcon/></IconButton>
                                 <IconButton onClick={logout}><LogoutIcon/></IconButton>
                             </>
                         )}
@@ -104,12 +117,13 @@ export default function App() {
                     </div>
                 </div>
 
-                <div className="h-full overflow-y-auto p-4">
+                <div className="h-full overflow-y-scroll p-4">
                     <Router>
                         <Routes>
                             <Route path="/register" element={<Register/>}/>
                             <Route path="/login" element={<Login/>}/>
                             <Route path="/confirm_email/:key" element={<ConfirmEmail/>}/>
+                            <Route path="/reset_password/:key" element={<ResetPassword/>}/>
 
                             <Route path="/panel" element={<Panel/>}/>
                             <Route path="/add_ftf_unit" element={<AddFTFUnit/>}/>
@@ -124,6 +138,7 @@ export default function App() {
                             <Route path="/deposit" element={<Deposit/>}/>
                             <Route path="/my_orders" element={<MyOrders/>}/>
                             <Route path="/my_coupons" element={<MyCoupons/>}/>
+                            <Route path="/support" element={<Support/>}/>
                         </Routes>
                     </Router>
                 </div>
@@ -163,6 +178,9 @@ export default function App() {
                         {currentUser && currentUser.is_admin && (
                             <ListItem>
                                 <ListItemButton href="/panel">
+                                    <ListItemIcon>
+                                        <AdminPanelSettingsIcon/>
+                                    </ListItemIcon>
                                     <ListItemText>
                                         Панель админа
                                     </ListItemText>
@@ -174,6 +192,9 @@ export default function App() {
                             <>
                                 <ListItem>
                                     <ListItemButton href="/shopping_cart">
+                                        <ListItemIcon>
+                                            <ShoppingCartIcon/>
+                                        </ListItemIcon>
                                         <ListItemText>
                                             Корзина
                                         </ListItemText>
@@ -181,6 +202,9 @@ export default function App() {
                                 </ListItem>
                                 <ListItem>
                                     <ListItemButton href="/my_orders">
+                                        <ListItemIcon>
+                                            <AutoAwesomeMotionIcon/>
+                                        </ListItemIcon>
                                         <ListItemText>
                                             Мои заказы
                                         </ListItemText>
@@ -198,6 +222,17 @@ export default function App() {
                                 </ListItem>
                             </>
                         )}
+
+                        <ListItem>
+                            <ListItemButton href="/support">
+                                <ListItemIcon>
+                                    <HelpOutlineIcon/>
+                                </ListItemIcon>
+                                <ListItemText>
+                                    Поддержка
+                                </ListItemText>
+                            </ListItemButton>
+                        </ListItem>
                     </List>
                 </div>
 

@@ -34,6 +34,8 @@ class ftfUnit(db.Model):
     icon_file_id = db.Column(db.Integer(), db.ForeignKey('file.id'))
     icon_file = db.relationship('File')
 
+    def get_ftf_set(self):
+        return self.ftf_set_1 or self.ftf_set_2
 
     def num_available(self):
         return self.amount_stored - get_num_ordered(self)
@@ -55,8 +57,14 @@ class ftfUnit(db.Model):
     def get_price(self):
         return self.price
     
-    def get_ftf_set(self):
-        return self.ftf_set_1 or self.ftf_set_2
+    def satisfies_theme(self, theme):
+        return self.theme == theme
+    
+    def satisfies_rarity(self, rarity):
+        return self.rarity == rarity
+    
+    def search_score(self, query):
+        return 1 if query in self.name.lower() else 0
 
     def __str__(self):
         return f'{self.name} ({self.price} руб.)'
@@ -112,6 +120,15 @@ class ftfSet(db.Model):
             'amount_stored': self.amount_stored
         }
     
+    def satisfies_theme(self, theme):
+        return self.theme == theme
+    
+    def satisfies_rarity(self, rarity):
+        return self.rarity == rarity
+    
+    def search_score(self, query):
+        return 1 if query in self.name.lower() else 0
+
     def __str__(self):
         return build_multiline([
             f'{self.name} ({self.get_price()} руб.)',
@@ -167,8 +184,16 @@ class ftfCombo(db.Model):
             'num_available': self.num_available()
         }
 
-    def contains_theme(self, theme):
-        return any([item_wrapper.get_item().theme == theme for item_wrapper in self.items])
+    def satisfies_theme(self, theme):
+        return any(item.get_item().satisfies_theme(theme) for item in self.items)
+    
+    def satisfies_rarity(self, rarity):
+        return any(item.get_item().satisfies_rarity(rarity) for item in self.items)
+    
+    def search_score(self, query):
+        children_scores = [item.get_item().search_score(query) for item in self.items]
+        my_score = query in self.name.lower()
+        return max(my_score, *children_scores)
 
     def contains_rarity(self, rarity):
         return any([item_wrapper.get_item().rarity == rarity for item_wrapper in self.items])
@@ -449,6 +474,53 @@ def route_get_ftf_sets():
     ]
 
 
+@app.route('/shop/get_ftf_items')
+def route_get_shop_items():
+    return {
+        'ftf_units': [u.to_dict() for u in ftfUnit.query.all()],
+        'ftf_sets': [s.to_dict() for s in ftfSet.query.all()],
+        'ftf_combos': [c.to_dict() for c in ftfCombo.query.all()]
+    }
+
+@app.route('/shop/items')
+def route_items():
+    page = int(request.args.get('page', 0))
+    shop_type = request.args.get('type', 'ALL').upper()
+    theme = request.args.get('theme', 'ALL').upper()
+    rarity = request.args.get('rarity', 'ALL').upper()
+    search_query = request.args.get('query', '').lower()
+
+    need_type = lambda x: shop_type == 'ALL' or x == shop_type
+
+    items = []
+
+    if need_type('FTF_COMBO'):
+        items += ftfCombo.query.all()
+
+    if need_type('FTF_SET'):
+        items += ftfSet.query.all()
+
+    if need_type('FTF_UNIT'):
+        items += ftfUnit.query.all()
+
+    result = []
+
+    for item in items:
+        if theme != 'ALL' and not item.satisfies_theme(theme):
+            continue
+        if rarity != 'ALL' and not item.satisfies_rarity(rarity):
+            continue
+        if item.search_score(search_query) != 1:
+            continue
+
+        result.append(item)
+
+    result = result[page * config.items_pagination_size:(page + 1) * config.items_pagination_size]
+
+    return json_response(True, items=[i.to_dict() for i in result])
+
+
+
 @app.route('/shop/create_ftf_unit', methods=['POST'])
 @admins_only
 def route_create_ftf_unit():
@@ -634,15 +706,6 @@ def route_delete_ftf_combo(id):
     db.session.commit()
 
     return json_response(True)
-
-
-@app.route('/shop/get_ftf_items')
-def route_get_shop_items():
-    return {
-        'ftf_units': [u.to_dict() for u in ftfUnit.query.all()],
-        'ftf_sets': [s.to_dict() for s in ftfSet.query.all()],
-        'ftf_combos': [c.to_dict() for c in ftfCombo.query.all()]
-    }
 
 
 def search_for_errors(items):

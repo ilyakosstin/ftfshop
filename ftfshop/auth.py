@@ -52,6 +52,10 @@ class User(db.Model, UserMixin):
         return bcrypt.check_password_hash(self.password_hash, plain_text_password)
 
 
+def find_user(roblox_id):
+    return User.query.filter_by(roblox_id=roblox_id).first()
+
+
 def is_email_available_for(email, user=AnonymousUser):
     if user.id is not None and user.email == email:
         return True
@@ -211,5 +215,49 @@ def route_make_me_admin():
 @json_login_required
 def route_me():
     return json_response(True, me=current_user.to_dict())
+
+
+@app.route('/auth/send_reset_password_email/<string:roblox_id>')
+def route_send_reset_password_email(roblox_id):
+    user = find_user(roblox_id)
+
+    if user is None:
+        return json_response(False, error='USER_NOT_FOUND')
+ 
+    email_confirmation_manager.send(
+        user.email,
+        'Восстановление доступа',
+        'Для сброса пароля и восстановления доступа к аккаунту перейдите по ссылке ниже:\n\n' +
+        f'{path_address("/reset_password/{key}")}\n\nЭта ссылка просрочится через {config.email_conf_lifetime_minutes} минут.',
+        {'user_id': user.id}, 'reset_password'
+    )
+
+    return json_response(True)
+
+
+@app.route('/auth/reset_password/<string:key>', methods=['POST'])
+def route_reset_password(key):
+    new_password = request.json.get('password')
+    payload = email_confirmation_manager.complete(key)
+
+    if payload is None:
+        return json_response(False, error='INVALID_KEY')
+    
+    user_id = payload.get('user_id')
+    user = User.query.get(user_id)
+
+    if user is None:
+        return json_response(False, error='USER_NOT_FOUND')
+    
+    if not is_user_data_valid(password=new_password):
+        return json_response(False, error='INVALID_DATA')
+
+    user.password = new_password
+    db.session.commit()
+
+    login_user(user, remember=True, duration=datetime.timedelta(days=30))
+
+    return json_response(True)
+
 
 

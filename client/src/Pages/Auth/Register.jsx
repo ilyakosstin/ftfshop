@@ -1,7 +1,7 @@
 import Form from '../../Components/Form/Form'
 import {SimpleInput, CheckboxInput, SelectInput} from '../../Components/Form/Input'
 import Page from '../../Components/Page'
-import { quickFetch, backURL, combineValidations, quickFetchPostJSON} from '../../utils'
+import { quickFetch, backURL, combineValidations, quickFetchPostJSON, passwordRepValidation, passwordValidation} from '../../utils'
 import { useState, useRef } from 'react'
 
 
@@ -35,20 +35,6 @@ const emailValidation = {
     }
 }
 
-const passwordValidation = {
-    minLength: {
-        value: 8,
-        message: 'Не должен быть короче 8 символов!'
-    }
-}
-
-const passwordRepValidation = {
-    validate: {
-        correct_rep: (val, other) => {
-            return val == other.password || 'Пароли не совпадают!'
-        }
-    } 
-}
 
 
 export default function Register() {
@@ -71,8 +57,8 @@ export default function Register() {
             else if(r.error)
                 return {muiAlert:'error', value: 'Произошла непредвиденная ошибка!'}
             return {
-                muiAlert:'success', 
-                title: 'Успех!', 
+                muiAlert:'success',
+                title: 'Успех!',
                 value: 'Вам должно прийти письмо на почту.',
                 disableSubmit: true
             }
@@ -119,7 +105,7 @@ export default function Register() {
                 submitButtonLabel="Создать аккаунт"
                 hints={[{label: 'Уже есть аккаунт?', url: '/login'}]}
             >
-                <SimpleInput 
+                <SimpleInput
                     name="roblox_id"
                     placeholder="@my_roblox"
                     label="Ваш Roblox аккаунт"
@@ -199,7 +185,7 @@ export default function Register() {
                                 }
                             )}
                         />
-                        
+
                         <p>Он может получить от нас бонусы.</p>
                     </div>
                 )}

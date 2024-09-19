@@ -5,6 +5,21 @@ const dev = 0
 export const BACKEND = dev? 'http://localhost' : 'https://ftfshop.ru'
 export const BOOK_PAY_PER_DAY = 1 // percents
 
+export const passwordValidation = {
+    minLength: {
+        value: 8,
+        message: 'Не должен быть короче 8 символов!'
+    }
+}
+
+export const passwordRepValidation = {
+    validate: {
+        correct_rep: (val, other) => {
+            return val == other.password || 'Пароли не совпадают!'
+        }
+    }
+}
+
 export const itemRarityTypes = {
     'COMMON': {singular: 'Ширпотреб', plural: 'Ширпотребы', color: '#1c8500'},
     'RARE': {singular: 'Редкий', plural: 'Редкие', color: '#02c9c9'},
