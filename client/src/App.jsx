@@ -82,7 +82,7 @@ export default function App() {
                 inspectData, setInspectData
             }}
         >
-            <div className="w-full max-w-[900px] h-dvh mx-auto flex flex-col gap-1">
+            <div className="w-full max-w-[1089px] h-dvh mx-auto flex flex-col gap-1">
                 <div className="flex gap-2 px-2 py-1 items-center h-[50px]">
                     <a href="/" className="font-semibold hover:underline text-2xl">FTFShop</a>
 

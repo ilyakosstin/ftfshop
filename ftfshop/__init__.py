@@ -56,6 +56,7 @@ from ftfshop import fs
 from ftfshop import auth
 from ftfshop import shop
 from ftfshop import pages
+from ftfshop import icon_baking
 
 
 db.create_all()

@@ -1,4 +1,4 @@
-import { ftfContext, fileURL, itemRarityTypes, itemThemeTypes, roubleLabel, nItemsLabel, getFTFComboItemCount } from "../../utils"
+import { ftfContext, fileURL, itemRarityTypes, backURL, itemThemeTypes, roubleLabel, nItemsLabel, getFTFComboItemCount } from "../../utils"
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import { useContext } from "react";
 
@@ -86,7 +86,6 @@ function FTFComboStackIcon({item}) {
 }
 
 export function FTFItemIcon({item}) {
-
     if (item.shop_type == 'FTF_UNIT') {
         return <FTFUnitIcon item={item}/>
     }
@@ -149,12 +148,17 @@ export function FTFCompactGridItem({item, count, onClick}) {
 export default function FTFGridItem({item, onClick}) {
     const {shoppingCart} = useContext(ftfContext)
     const isInShoppingCart = shoppingCart.search(item) !== null
+    const src = backURL(`/baked_icon/${item.shop_type}/${item.id}`)
 
     return (
         <FTFGridItemWrapper onClick={onClick}>
             <div className="grid grid-cols-[1fr_auto] gap-x-1 gap-y-1">
-                <div className="h-[130px] max-w-[300px] w-full flex justify-center justify-self-center col-span-2">
-                    <FTFItemIcon item={item}/>
+                <div className="h-[130px] w-full flex justify-center col-span-2">
+                    <img
+                        className="h-full max-w-full object-cover"
+                        src={src}
+                        alt="FTF_ITEM_ICON"
+                    />
                 </div>
                 <span className="text-lg font-semibold col-span-2 truncate">{item.name}</span>
 

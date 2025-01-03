@@ -4,6 +4,9 @@ import datetime
 locale.setlocale(locale.LC_TIME, 'ru_RU.utf8')
 
 
+def itemsel(type, id):
+    return f'{type}_{id}'
+
 def build_multiline(lines):
     return '\n'.join([l for l in lines if l is not None])
 
