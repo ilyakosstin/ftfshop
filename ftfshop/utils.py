@@ -1,7 +1,7 @@
 import locale
 import datetime
 
-locale.setlocale(locale.LC_TIME, 'ru_RU.utf8')
+locale.setlocale(locale.LC_TIME, 'ru_RU.UTF-8')
 
 
 def itemsel(type, id):
