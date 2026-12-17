@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="664" viewBox="0 0 1200 664" role="img" aria-labelledby="title desc">
+  <title id="title">Компоненты FTFShop</title>
+  <desc id="desc">Браузер обменивается данными с приложением Flask. Flask работает с SQLite и файлами на диске, запрашивает историю платежей в ЮMoney и отправляет письма через Gmail SMTP.</desc>
+  <rect width="1200" height="664" rx="26" fill="#f3f6fa"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#17283c">
+    <text x="64" y="98" font-size="54" font-weight="700">Компоненты FTFShop</text>
+
+    <g fill="none" stroke="#516277" stroke-width="3">
+      <path d="M464 238H736"/>
+      <path d="M945 314V366H191"/>
+      <path d="M191 366V488"/>
+      <path d="M426 366V488"/>
+      <path d="M660 366V488"/>
+      <path d="M945 366V488"/>
+      <path d="M475 230l-11 8 11 8m250-16l11 8-11 8M183 477l8 11 8-11m219 0 8 11 8-11m218 0 8 11 8-11m269 0 8 11 8-11" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <g id="browser">
+      <rect x="64" y="162" width="392" height="152" rx="18" fill="#fff" stroke="#bbccdf" stroke-width="2"/>
+      <text x="91" y="222" font-size="43" font-weight="700">React</text>
+      <text x="91" y="272" font-size="35" fill="#516277">Витрина и админка</text>
+    </g>
+    <g id="server">
+      <rect x="744" y="162" width="392" height="152" rx="18" fill="#1565c0"/>
+      <text x="771" y="222" font-size="43" font-weight="700" fill="#fff">Flask</text>
+      <text x="771" y="272" font-size="35" fill="#fff">API и раздача SPA</text>
+    </g>
+    <text x="600" y="216" font-size="35" text-anchor="middle" fill="#516277">HTTP + cookie</text>
+
+    <g id="storage">
+      <rect x="64" y="500" width="254" height="106" rx="18" fill="#fff" stroke="#bbccdf" stroke-width="2"/>
+      <rect x="331" y="500" width="190" height="106" rx="18" fill="#fff" stroke="#bbccdf" stroke-width="2"/>
+      <text x="191" y="567" text-anchor="middle" font-size="42" font-weight="650">SQLite</text>
+      <text x="426" y="567" text-anchor="middle" font-size="42" font-weight="650">Файлы</text>
+    </g>
+    <g id="integrations">
+      <rect x="548" y="500" width="224" height="106" rx="18" fill="#e1f4f4" stroke="#89c8cd" stroke-width="2"/>
+      <rect x="785" y="500" width="351" height="106" rx="18" fill="#e1f4f4" stroke="#89c8cd" stroke-width="2"/>
+      <text x="660" y="567" text-anchor="middle" font-size="42" font-weight="650">ЮMoney</text>
+      <text x="960" y="567" text-anchor="middle" font-size="42" font-weight="650">Gmail SMTP</text>
+    </g>
+  </g>
+</svg>

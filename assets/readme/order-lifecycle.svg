@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="752" viewBox="0 0 1200 752" role="img" aria-labelledby="title desc">
+  <title id="title">Жизненный цикл заказа</title>
+  <desc id="desc">Покупка из корзины создаёт оплаченный заказ, а бронь создаёт заказ со статусом BOOKED. Бронь можно оплатить, а просроченная бронь переходит в EXPIRED. Оплаченный заказ после выдачи получает статус SHIPPED.</desc>
+  <rect width="1200" height="752" rx="26" fill="#f3f6fa"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#17283c">
+    <text x="64" y="98" font-size="54" font-weight="700">Жизненный цикл заказа</text>
+
+    <g id="transitions" fill="none" stroke="#516277" stroke-width="3">
+      <path d="M600 229v30H259v85"/>
+      <path d="M600 259h341v85"/>
+      <path d="M456 416h280"/>
+      <path d="M259 478v90"/>
+      <path d="M941 478v90"/>
+      <path d="M251 333l8 11 8-11m666 0 8 11 8-11m-224 75 11 8-11 8M251 557l8 11 8-11m666 0 8 11 8-11" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <g id="cart">
+      <rect x="420" y="144" width="360" height="86" rx="18" fill="#fff" stroke="#bbccdf" stroke-width="2"/>
+      <text x="600" y="201" text-anchor="middle" font-size="43" font-weight="700">Корзина</text>
+    </g>
+    <g id="booked">
+      <rect x="64" y="355" width="390" height="123" rx="18" fill="#fff" stroke="#bbccdf" stroke-width="2"/>
+      <text x="259" y="405" text-anchor="middle" font-size="40" font-weight="700">BOOKED</text>
+      <text x="259" y="451" text-anchor="middle" font-size="35" fill="#516277">Забронирован</text>
+    </g>
+    <g id="paid">
+      <rect x="746" y="355" width="390" height="123" rx="18" fill="#1565c0"/>
+      <text x="941" y="405" text-anchor="middle" font-size="40" font-weight="700" fill="#fff">PAID</text>
+      <text x="941" y="451" text-anchor="middle" font-size="35" fill="#fff">Оплачен</text>
+    </g>
+    <g id="expired">
+      <rect x="64" y="578" width="390" height="116" rx="18" fill="#e8eef5" stroke="#bbccdf" stroke-width="2"/>
+      <text x="259" y="625" text-anchor="middle" font-size="40" font-weight="700">EXPIRED</text>
+      <text x="259" y="667" text-anchor="middle" font-size="35" fill="#516277">Бронь истекла</text>
+    </g>
+    <g id="shipped">
+      <rect x="746" y="578" width="390" height="116" rx="18" fill="#e1f4f4" stroke="#89c8cd" stroke-width="2"/>
+      <text x="941" y="625" text-anchor="middle" font-size="40" font-weight="700">SHIPPED</text>
+      <text x="941" y="667" text-anchor="middle" font-size="35" fill="#516277">Доставлен</text>
+    </g>
+
+    <g fill="#516277" font-size="35">
+      <text x="282" y="318">Забронировать</text>
+      <text x="918" y="318" text-anchor="end">Купить</text>
+      <text x="600" y="393" text-anchor="middle">Оплатить</text>
+      <text x="282" y="537">Истёк срок</text>
+      <text x="918" y="537" text-anchor="end">Отметить выдачу</text>
+    </g>
+  </g>
+</svg>
